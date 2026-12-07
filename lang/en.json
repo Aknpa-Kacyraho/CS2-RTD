@@ -93,6 +93,7 @@
   "card_choice.random_fallback": "{default}随机发放：{green}{name}",
   "card_choice.capability_probe": "{default}正在尝试可点击卡片；{yellow}{seconds}{default} 秒内没看到卡片将随机发放。",
   "card_choice.verified": "{default}已检测到卡片点击，之后默认使用可点击三选一。",
+  "card_choice.picked": "{default}你获得了：{green}{name}{default}，效果：",
   "mvp.bonus": "{purple}[RollTheDice] {green}{playerName}{default} 获得回合 MVP，下回合额外获得 1 个骰子。",
   "core.announcement": "{purple}[RollTheDice] {default}本回合还没抽骰？输入 {green}!rtd {default}试试。",
   "core.config": "[RollTheDice] 从文件加载初始配置",

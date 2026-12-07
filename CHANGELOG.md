@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.7.2 — 2026-12-07
+
+### Changed
+
+- 选中/随机获得 dice 后，聊天自动显示骰子名字与完整效果，不再需要手动 `!rtd status` 或 `!rtd card info`。
+- 覆盖卡片选择、随机发放、`!givedice` 和管理员发放路径。
+
+### Tests
+
+- Registry 79/79；Config 43/43；构建 0 warning / 0 error。
+
 ## 1.7.1 — 2026-12-07
 
 ### Changed
