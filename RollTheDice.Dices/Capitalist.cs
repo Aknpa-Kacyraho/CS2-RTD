@@ -11,18 +11,21 @@ using RollTheDice.Utils;
 namespace RollTheDice.Dices;
 
 /// <summary>
-/// 资本家 Capitalist：存活时每 interval 秒产生利息收入，单回合累计有上限（死亡不清，回合重置）。
-/// 与 Bounty 组合（赏金猎人）：利息翻倍。
+/// 资本家 Capitalist：存活时每 interval 秒把收益存进"投资账户"，不直接进钱包。
+/// 击杀时按 1.5 倍结算，死亡损失 50%，回合结束全额结算。
+/// 从纯挂机经济改成"何时兑现"的决策。
 /// </summary>
 public class Capitalist : DiceBlueprint
 {
 	private readonly Dictionary<CCSPlayerController, float> _nextTick = new Dictionary<CCSPlayerController, float>();
 
-	private readonly Dictionary<CCSPlayerController, int> _earned = new Dictionary<CCSPlayerController, int>();
+	private readonly Dictionary<CCSPlayerController, int> _account = new Dictionary<CCSPlayerController, int>();
 
 	public override string ClassName => "Capitalist";
 
 	public override List<string> Listeners => new List<string> { "OnTick" };
+
+	public override List<string> Events => new List<string> { "EventPlayerDeath" };
 
 	public Capitalist(PluginConfig GlobalConfig, MapConfig Config, IStringLocalizer Localizer)
 		: base(GlobalConfig, Config, Localizer)
@@ -38,10 +41,10 @@ public class Capitalist : DiceBlueprint
 		}
 		_players.Add(player);
 		_nextTick[player] = Server.CurrentTime + _config.Dices.Capitalist.Interval;
-		_earned[player] = 0;
+		_account[player] = 0;
 		if (DiceSynergy.HasPartner(player, "Bounty"))
 		{
-			DiceSynergy.AnnounceCombo(player, "赏金猎人", "资本利息翻倍！");
+			DiceSynergy.AnnounceCombo(player, "赏金猎人", "资本利息×2");
 		}
 		NotifyPlayers(player, ClassName, new Dictionary<string, string>
 		{
@@ -54,21 +57,43 @@ public class Capitalist : DiceBlueprint
 
 	public override void Remove(CCSPlayerController player, DiceRemoveReason reason = DiceRemoveReason.GameLogic)
 	{
+		// 回合结束/卸载时全额结算，避免账户凭空消失；死亡路径已由 EventPlayerDeath 结算。
+		Settle(player, 1f, "回合结算");
 		_nextTick.Remove(player);
-		_earned.Remove(player);
+		_account.Remove(player);
 		_players.Remove(player);
 	}
 
 	public override void Reset()
 	{
+		foreach (CCSPlayerController player in _players.ToList())
+		{
+			Settle(player, 1f, "回合结算");
+		}
 		_nextTick.Clear();
-		_earned.Clear();
+		_account.Clear();
 		_players.Clear();
 	}
 
 	public override void Destroy()
 	{
 		Reset();
+	}
+
+	public HookResult EventPlayerDeath(EventPlayerDeath @event, GameEventInfo info)
+	{
+		CCSPlayerController? attacker = @event.Attacker;
+		CCSPlayerController? victim = @event.Userid;
+		if (attacker != null && attacker.IsValid && _players.Contains(attacker))
+		{
+			Settle(attacker, Math.Max(1f, _config.Dices.Capitalist.KillSettleMultiplier), "击杀兑现");
+		}
+		if (victim != null && victim.IsValid && _players.Contains(victim))
+		{
+			float keep = Math.Clamp(1f - _config.Dices.Capitalist.DeathLossPercent, 0f, 1f);
+			Settle(victim, keep, "阵亡损失");
+		}
+		return HookResult.Continue;
 	}
 
 	public void OnTick()
@@ -81,8 +106,8 @@ public class Capitalist : DiceBlueprint
 		float now = Server.CurrentTime;
 		foreach (CCSPlayerController player in _players.ToList())
 		{
-			CCSPlayerPawn pawn = player?.PlayerPawn?.Value;
-			if (player == null || !player.IsValid || pawn == null || !pawn.IsValid || ((CBaseEntity)pawn).LifeState != 0)
+			CCSPlayerPawn? pawn = player?.PlayerPawn?.Value;
+			if (player == null || !player.IsValid || pawn == null || !pawn.IsValid || pawn.LifeState != 0)
 			{
 				continue;
 			}
@@ -91,20 +116,39 @@ public class Capitalist : DiceBlueprint
 				continue;
 			}
 			_nextTick[player] = now + cfg.Interval;
-			int earned = _earned.TryGetValue(player, out int e) ? e : 0;
-			if (earned >= cfg.MaxTotal || player.InGameMoneyServices == null)
+			int account = _account.TryGetValue(player, out int current) ? current : 0;
+			if (account >= cfg.MaxTotal || player.InGameMoneyServices == null)
 			{
 				continue;
 			}
-			int amount = Math.Min(cfg.AmountPerTick, cfg.MaxTotal - earned);
+			int amount = Math.Min(cfg.AmountPerTick, cfg.MaxTotal - account);
 			if (DiceSynergy.HasPartner(player, "Bounty"))
 			{
 				amount *= 2;
 			}
-			player.InGameMoneyServices.Account += amount;
-			Utilities.SetStateChanged(player, "CCSPlayerController", "m_pInGameMoneyServices", 0);
-			_earned[player] = earned + amount;
-			player.PrintToCenterAlert($"💰 资本利息 +${amount}");
+			_account[player] = account + amount;
 		}
+	}
+
+	/// <summary>把投资账户按倍率兑现到钱包；multiplier=1 是全额，0.5 是死亡损失后剩余。</summary>
+	private void Settle(CCSPlayerController? player, float multiplier, string reason)
+	{
+		if (player == null || !player.IsValid || !_account.TryGetValue(player, out int account) || account <= 0)
+		{
+			return;
+		}
+		_account[player] = 0;
+		if (player.InGameMoneyServices == null)
+		{
+			return;
+		}
+		int payout = Math.Max(0, (int)MathF.Round(account * multiplier));
+		if (payout <= 0)
+		{
+			return;
+		}
+		player.InGameMoneyServices.Account += payout;
+		Utilities.SetStateChanged(player, "CCSPlayerController", "m_pInGameMoneyServices", 0);
+		player.PrintToCenterAlert($"💰 {reason}：投资账户 ${account} → 兑现 ${payout}");
 	}
 }

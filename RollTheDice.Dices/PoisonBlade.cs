@@ -1,51 +1,36 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.InteropServices;
+using System.Linq;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using Microsoft.Extensions.Localization;
+using RollTheDice.Configs;
 using RollTheDice.Enums;
 using RollTheDice.Utils;
 
 namespace RollTheDice.Dices;
 
+/// <summary>
+/// 淬毒之刃 PoisonBlade：近战命中叠毒（最多 4 层），每层每秒掉血；满层引爆一次。
+/// 从"概率中毒"改成"连续命中同一目标"的压制型。
+/// </summary>
 public class PoisonBlade : DiceBlueprint
 {
-	private bool _comboActive;
+	private sealed class PoisonState
+	{
+		public int Stacks;
+		public float LastApply;
+		public float LastBurst;
+		public float NextTick;
+	}
 
-	private readonly Random _random = new Random(Guid.NewGuid().GetHashCode());
-
-	private readonly Dictionary<CCSPlayerController, (int Ticks, int Dmg, float NextTime)> _poisoned = new Dictionary<CCSPlayerController, (int, int, float)>();
+	private readonly Dictionary<CCSPlayerController, PoisonState> _poisoned = new Dictionary<CCSPlayerController, PoisonState>();
 
 	public override string ClassName => "PoisonBlade";
 
-	public override List<string> Events
-	{
-		get
-		{
-			int num = 1;
-			List<string> list = new List<string>(num);
-			CollectionsMarshal.SetCount(list, num);
-			Span<string> span = CollectionsMarshal.AsSpan(list);
-			int index = 0;
-			span[index] = "EventPlayerHurt";
-			return list;
-		}
-	}
+	public override List<string> Events => new List<string> { "EventPlayerHurt" };
 
-	public override List<string> Listeners
-	{
-		get
-		{
-			int num = 1;
-			List<string> list = new List<string>(num);
-			CollectionsMarshal.SetCount(list, num);
-			Span<string> span = CollectionsMarshal.AsSpan(list);
-			int index = 0;
-			span[index] = "OnTick";
-			return list;
-		}
-	}
+	public override List<string> Listeners => new List<string> { "OnTick" };
 
 	public PoisonBlade(PluginConfig GlobalConfig, MapConfig Config, IStringLocalizer Localizer)
 		: base(GlobalConfig, Config, Localizer)
@@ -55,20 +40,18 @@ public class PoisonBlade : DiceBlueprint
 
 	public override void Add(CCSPlayerController player)
 	{
-		if (!((CEntityInstance)(object)player == (CEntityInstance)null) && ((CEntityInstance)player).IsValid && !((CEntityInstance)(object)((CBasePlayerController)player).Pawn?.Value == (CEntityInstance)null) && ((CEntityInstance)((CBasePlayerController)player).Pawn.Value).IsValid)
+		if (player == null || !player.IsValid || player.PlayerPawn?.Value == null || !player.PlayerPawn.Value.IsValid)
 		{
-			_players.Add(player);
-			_comboActive = DiceSynergy.HasPartner(player, "IceBeam");
-			if (_comboActive)
-			{
-				DiceSynergy.AnnounceCombo(player, "霜毒双刃", "霜毒双刃联动生效！");
-			}
-			NotifyPlayers(player, ClassName, new Dictionary<string, string> { 
+			return;
+		}
+		_players.Add(player);
+		NotifyPlayers(player, ClassName, new Dictionary<string, string>
+		{
 			{
 				"playerName",
 				((CBasePlayerController)player).PlayerName
-			} });
-		}
+			}
+		});
 	}
 
 	public override void Remove(CCSPlayerController player, DiceRemoveReason reason = DiceRemoveReason.GameLogic)
@@ -76,35 +59,57 @@ public class PoisonBlade : DiceBlueprint
 		_players.Remove(player);
 	}
 
+	public override void OnHolderRemoved(ulong steamId, DiceRemoveReason reason)
+	{
+		// 毒层挂在目标上，不按持有者清理；这里只清理目标已失效的状态。
+		PruneInvalidTargets();
+	}
+
 	public override void Reset()
 	{
-		_players.Clear();
 		_poisoned.Clear();
+		_players.Clear();
 	}
 
 	public HookResult EventPlayerHurt(EventPlayerHurt @event, GameEventInfo info)
 	{
-		//IL_0080: Unknown result type (might be due to invalid IL or missing references)
-		//IL_00f0: Unknown result type (might be due to invalid IL or missing references)
-		//IL_0209: Unknown result type (might be due to invalid IL or missing references)
-		//IL_0205: Unknown result type (might be due to invalid IL or missing references)
-		CCSPlayerController attacker = @event.Attacker;
-		CCSPlayerController userid = @event.Userid;
-		if ((CEntityInstance)(object)attacker == (CEntityInstance)null || !((CEntityInstance)attacker).IsValid || (CEntityInstance)(object)userid == (CEntityInstance)null || !((CEntityInstance)userid).IsValid || (CEntityInstance)(object)attacker == (CEntityInstance)(object)userid || !_players.Contains(attacker) || (CEntityInstance)(object)userid.PlayerPawn?.Value == (CEntityInstance)null || !((CEntityInstance)userid.PlayerPawn.Value).IsValid)
+		CCSPlayerController? attacker = @event.Attacker;
+		CCSPlayerController? victim = @event.Userid;
+		if (attacker == null || !attacker.IsValid || victim == null || !victim.IsValid ||
+			attacker == victim || !_players.Contains(attacker))
 		{
-			return (HookResult)0;
+			return HookResult.Continue;
 		}
-		float num = _config.Dices.PoisonBlade.ChanceMin + (float)_random.NextDouble() * (_config.Dices.PoisonBlade.ChanceMax - _config.Dices.PoisonBlade.ChanceMin);
-		if (_random.NextDouble() >= (double)num)
+		if (attacker.TeamNum == victim.TeamNum)
 		{
-			return (HookResult)0;
+			return HookResult.Continue;
 		}
-		int num2 = _random.Next(_config.Dices.PoisonBlade.DamagePerTickMin, _config.Dices.PoisonBlade.DamagePerTickMax + 1);
-		int num3 = (DiceSynergy.HasPartner(attacker, "IceBeam") ? (_config.Dices.PoisonBlade.TickCount + 3) : _config.Dices.PoisonBlade.TickCount);
-		float tickInterval = _config.Dices.PoisonBlade.TickInterval;
-		_poisoned[userid] = (num3, num2, Server.CurrentTime);
-		userid.PrintToCenterAlert($"☠ 中毒! {num3 * num2} 伤害 ({num2}x{num3})!");
-		return (HookResult)0;
+		string? weapon = @event.Weapon;
+		if (string.IsNullOrEmpty(weapon) || !IsMelee(weapon))
+		{
+			return HookResult.Continue;
+		}
+		PoisonBladeConfig cfg = _config.Dices.PoisonBlade;
+		float now = Server.CurrentTime;
+		if (!_poisoned.TryGetValue(victim, out PoisonState? state))
+		{
+			state = new PoisonState { NextTick = now + cfg.TickInterval };
+			_poisoned[victim] = state;
+		}
+		state.Stacks = Math.Min(Math.Max(1, cfg.MaxStacks), state.Stacks + 1);
+		state.LastApply = now;
+		if (state.Stacks >= Math.Max(1, cfg.MaxStacks) && now - state.LastBurst >= Math.Max(0.5f, cfg.BurstCooldown))
+		{
+			state.Stacks = 0;
+			state.LastBurst = now;
+			ApplyPoisonDamage(victim, cfg.BurstDamage);
+			attacker.PrintToCenterAlert($"☠ 剧毒引爆：{cfg.BurstDamage} 伤害");
+		}
+		else
+		{
+			victim.PrintToCenterAlert($"☠ 中毒 {state.Stacks}/{cfg.MaxStacks}");
+		}
+		return HookResult.Continue;
 	}
 
 	public void OnTick()
@@ -113,58 +118,72 @@ public class PoisonBlade : DiceBlueprint
 		{
 			return;
 		}
-		float num = Server.CurrentTime;
-		List<CCSPlayerController> list = new List<CCSPlayerController>();
-		foreach (var (val2, tuple2) in _poisoned)
+		PoisonBladeConfig cfg = _config.Dices.PoisonBlade;
+		float now = Server.CurrentTime;
+		foreach (var (victim, state) in _poisoned.ToList())
 		{
-			if ((CEntityInstance)(object)val2 == (CEntityInstance)null || !((CEntityInstance)val2).IsValid || (CEntityInstance)(object)val2.PlayerPawn?.Value == (CEntityInstance)null || !((CEntityInstance)val2.PlayerPawn.Value).IsValid || ((CBaseEntity)val2.PlayerPawn.Value).LifeState != 0)
+			CCSPlayerPawn? pawn = victim?.PlayerPawn?.Value;
+			if (victim == null || !victim.IsValid || pawn == null || !pawn.IsValid || pawn.LifeState != 0)
 			{
-				list.Add(val2);
+				_poisoned.Remove(victim);
+				continue;
 			}
-			else
+			if (now - state.LastApply > Math.Max(1f, cfg.CombatTimeout))
 			{
-				if (num < tuple2.Item3)
-				{
-					continue;
-				}
-				(int, int, float) tuple3 = tuple2;
-				int item = tuple3.Item1;
-				int item2 = tuple3.Item2;
-				float item3 = tuple3.Item3;
-				CCSPlayerPawn value = val2.PlayerPawn.Value;
-				DiceDamage.Apply(((CBaseEntity)value), item2);
-				if (item <= 1 || ((CBaseEntity)value).Health <= 0)
-				{
-					if (((CBaseEntity)value).Health <= 0)
-					{
-						if (!val2.IsBot && !((CBasePlayerController)val2).IsHLTV)
-						{
-							((CBasePlayerPawn)value).CommitSuicide(false, true);
-						}
-						else
-						{
-							try
-							{
-								((CBasePlayerPawn)value).CommitSuicide(false, true);
-							}
-							catch
-							{
-								((CBaseEntity)value).Health = 0;
-								Utilities.SetStateChanged((CBaseEntity)(object)value, "CBaseEntity", "m_iHealth", 0);
-							}
-						}
-					}
-					list.Add(val2);
-				}
-				else
-				{
-					_poisoned[val2] = (item - 1, item2, num + _config.Dices.PoisonBlade.TickInterval);
-				}
+				_poisoned.Remove(victim);
+				continue;
+			}
+			if (state.Stacks <= 0 || now < state.NextTick)
+			{
+				continue;
+			}
+			state.NextTick = now + Math.Max(0.2f, cfg.TickInterval);
+			ApplyPoisonDamage(victim, state.Stacks * Math.Max(1, cfg.TickDamage));
+		}
+	}
+
+	private static void ApplyPoisonDamage(CCSPlayerController victim, int damage)
+	{
+		if (damage <= 0)
+		{
+			return;
+		}
+		CCSPlayerPawn? pawn = victim?.PlayerPawn?.Value;
+		if (pawn == null || !pawn.IsValid || pawn.LifeState != 0)
+		{
+			return;
+		}
+		DiceDamage.Apply(pawn, damage);
+		if (pawn.Health > 0)
+		{
+			return;
+		}
+		try
+		{
+			((CBasePlayerPawn)pawn).CommitSuicide(false, true);
+		}
+		catch
+		{
+			pawn.Health = 0;
+			Utilities.SetStateChanged(pawn, "CBaseEntity", "m_iHealth", 0);
+		}
+	}
+
+	private void PruneInvalidTargets()
+	{
+		foreach (CCSPlayerController target in _poisoned.Keys.ToList())
+		{
+			CCSPlayerPawn? pawn = target?.PlayerPawn?.Value;
+			if (target == null || !target.IsValid || pawn == null || !pawn.IsValid || pawn.LifeState != 0)
+			{
+				_poisoned.Remove(target);
 			}
 		}
-		foreach (CCSPlayerController item4 in list)
-		{
-			_poisoned.Remove(item4);
-		}
+	}
+
+	private static bool IsMelee(string weapon)
+	{
+		string name = weapon.ToLowerInvariant();
+		return name.Contains("knife") || name.Contains("bayonet") || name.Contains("melee");
 	}
 }

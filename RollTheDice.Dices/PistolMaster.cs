@@ -10,11 +10,13 @@ using RollTheDice.Utils;
 namespace RollTheDice.Dices;
 
 /// <summary>
-/// 手枪大师 PistolMaster：手枪伤害 +100%；手枪击杀 +$300（ECO 回合经济）。
-/// 与 Disarm 组合（缴械大师）：伤害进一步提升。
+/// 手枪大师 PistolMaster：手枪击杀后获得 1 层"致命枪手"，下一次手枪命中 +50%。
+/// 从无条件手枪增伤改成"击杀 → 下一次交战优势"的连杀奖励。
 /// </summary>
 public class PistolMaster : DiceBlueprint
 {
+	private readonly HashSet<ulong> _deadeye = new HashSet<ulong>();
+
 	public override string ClassName => "PistolMaster";
 
 	public override List<string> Listeners => new List<string> { "OnPlayerTakeDamagePre" };
@@ -34,9 +36,10 @@ public class PistolMaster : DiceBlueprint
 			return;
 		}
 		_players.Add(player);
+		_deadeye.Remove(player.SteamID);
 		if (DiceSynergy.HasPartner(player, "Disarm"))
 		{
-			DiceSynergy.AnnounceCombo(player, "缴械大师", "手枪伤害与缴械概率提升！");
+			DiceSynergy.AnnounceCombo(player, "机械大师", "致命枪手额外增伤");
 		}
 		NotifyPlayers(player, ClassName, new Dictionary<string, string>
 		{
@@ -49,11 +52,16 @@ public class PistolMaster : DiceBlueprint
 
 	public override void Remove(CCSPlayerController player, DiceRemoveReason reason = DiceRemoveReason.GameLogic)
 	{
+		if (player != null)
+		{
+			_deadeye.Remove(player.SteamID);
+		}
 		_players.Remove(player);
 	}
 
 	public override void Reset()
 	{
+		_deadeye.Clear();
 		_players.Clear();
 	}
 
@@ -63,29 +71,34 @@ public class PistolMaster : DiceBlueprint
 		{
 			return HookResult.Continue;
 		}
-		CCSPlayerController attacker = ResolvePlayer(info.Attacker?.Value);
+		CCSPlayerController? attacker = ResolvePlayer(info.Attacker?.Value);
 		if (attacker == null || !attacker.IsValid || !_players.Contains(attacker))
 		{
 			return HookResult.Continue;
 		}
-		CBasePlayerWeapon weapon = attacker.PlayerPawn?.Value?.WeaponServices?.ActiveWeapon?.Value;
+		CBasePlayerWeapon? weapon = attacker.PlayerPawn?.Value?.WeaponServices?.ActiveWeapon?.Value;
 		if (weapon == null || !weapon.IsValid || !IsPistol(weapon.DesignerName))
 		{
 			return HookResult.Continue;
 		}
-		float multiplier = _config.Dices.PistolMaster.DamageMultiplier;
+		if (!_deadeye.Remove(attacker.SteamID))
+		{
+			return HookResult.Continue;
+		}
+		float multiplier = Math.Max(1f, _config.Dices.PistolMaster.NextHitMultiplier);
 		if (DiceSynergy.HasPartner(attacker, "Disarm"))
 		{
-			multiplier += 1f;
+			multiplier += 0.5f;
 		}
 		info.Damage *= multiplier;
+		attacker.PrintToCenterAlert($"🎯 致命枪手：这一枪 +{(int)((multiplier - 1f) * 100f)}%");
 		return HookResult.Changed;
 	}
 
 	public HookResult EventPlayerDeath(EventPlayerDeath @event, GameEventInfo info)
 	{
-		CCSPlayerController attacker = @event.Attacker;
-		CCSPlayerController victim = @event.Userid;
+		CCSPlayerController? attacker = @event.Attacker;
+		CCSPlayerController? victim = @event.Userid;
 		if (attacker == null || !attacker.IsValid || victim == null || !victim.IsValid)
 		{
 			return HookResult.Continue;
@@ -94,22 +107,22 @@ public class PistolMaster : DiceBlueprint
 		{
 			return HookResult.Continue;
 		}
-		if (((CBaseEntity)attacker).TeamNum == ((CBaseEntity)victim).TeamNum)
+		if (attacker.TeamNum == victim.TeamNum)
 		{
 			return HookResult.Continue;
 		}
-		string weapon = @event.Weapon;
+		string? weapon = @event.Weapon;
 		if (weapon == null || !IsPistol(weapon))
 		{
 			return HookResult.Continue;
 		}
-		if (attacker.InGameMoneyServices == null)
+		_deadeye.Add(attacker.SteamID);
+		if (attacker.InGameMoneyServices != null)
 		{
-			return HookResult.Continue;
+			attacker.InGameMoneyServices.Account += _config.Dices.PistolMaster.KillReward;
+			Utilities.SetStateChanged(attacker, "CCSPlayerController", "m_pInGameMoneyServices", 0);
 		}
-		attacker.InGameMoneyServices.Account += _config.Dices.PistolMaster.KillReward;
-		Utilities.SetStateChanged(attacker, "CCSPlayerController", "m_pInGameMoneyServices", 0);
-		attacker.PrintToCenterAlert($"手枪击杀 +${_config.Dices.PistolMaster.KillReward}");
+		attacker.PrintToCenterAlert($"🎯 手枪击杀 +${_config.Dices.PistolMaster.KillReward}；下一枪致命枪手就绪");
 		return HookResult.Continue;
 	}
 
@@ -129,13 +142,13 @@ public class PistolMaster : DiceBlueprint
 		return pistol && !revolver;
 	}
 
-	private static CCSPlayerController ResolvePlayer(CBaseEntity entity)
+	private static CCSPlayerController? ResolvePlayer(CBaseEntity? entity)
 	{
 		if (entity == null)
 		{
 			return null;
 		}
-		CCSPlayerPawn pawn = entity.As<CCSPlayerPawn>();
+		CCSPlayerPawn? pawn = entity.As<CCSPlayerPawn>();
 		if (pawn == null)
 		{
 			return null;

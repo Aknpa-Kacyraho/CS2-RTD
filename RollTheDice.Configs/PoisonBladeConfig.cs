@@ -7,21 +7,21 @@ public class PoisonBladeConfig
 	[JsonPropertyName("enabled")]
 	public bool Enabled { get; set; } = true;
 
-	[JsonPropertyName("chance_min")]
-	public float ChanceMin { get; set; } = 0.2f;
+	[JsonPropertyName("max_stacks")]
+	public int MaxStacks { get; set; } = 4;
 
-	[JsonPropertyName("chance_max")]
-	public float ChanceMax { get; set; } = 0.5f;
-
-	[JsonPropertyName("damage_per_tick_min")]
-	public int DamagePerTickMin { get; set; } = 1;
-
-	[JsonPropertyName("damage_per_tick_max")]
-	public int DamagePerTickMax { get; set; } = 5;
-
-	[JsonPropertyName("tick_count")]
-	public int TickCount { get; set; } = 4;
+	[JsonPropertyName("tick_damage")]
+	public int TickDamage { get; set; } = 2;
 
 	[JsonPropertyName("tick_interval")]
 	public float TickInterval { get; set; } = 1f;
+
+	[JsonPropertyName("burst_damage")]
+	public int BurstDamage { get; set; } = 8;
+
+	[JsonPropertyName("burst_cooldown")]
+	public float BurstCooldown { get; set; } = 3f;
+
+	[JsonPropertyName("combat_timeout")]
+	public float CombatTimeout { get; set; } = 4f;
 }
