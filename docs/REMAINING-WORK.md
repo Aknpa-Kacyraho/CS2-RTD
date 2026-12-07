@@ -18,12 +18,17 @@
 | Dice 质量批次 1 | `Capitalist`、`JumpHeal`、`PistolMaster`、`PoisonBlade` | 1.6.1 |
 | Dice 质量批次 2 | `Thorns`、`Frostmourne`、`Echo` | 1.6.2 |
 | Dice 质量批次 3 | `Prophet`（多段防护）、`NoExplosives`（主动力场）、`Jammer`（主动窗口） | 1.7.0 |
+| Dice 质量批次 4 | `Lucky`、`Lottery`、`IronHead`、`Bank` | 1.7.1 |
 
 ## 本轮收尾完成
 
 - [x] `Prophet`：0.25 秒抵挡冷却，避免霰弹枪/多段伤害一发消耗多层。
 - [x] `NoExplosives`：被动 200 范围 + 主动 E 3 秒 500 范围，CD 20s。
 - [x] `Jammer`：移除永久 HUD 屏蔽；被动移速 +10%；主动 E 3 秒范围干扰，CD 20s。
+- [x] `Lucky`：幸运币按 E 兑现。
+- [x] `Lottery`：按 E 押注/击杀返奖。
+- [x] `IronHead`：爆头减伤 + 身体变脆取舍。
+- [x] `Bank`：按 E 主动资助 + 利息。
 - [x] 构建、Registry、Config、lang 重复键、dedicated 加载。
 - [x] 部署 DLL/lang/config。
 - [x] GitHub 提交 + tag。
@@ -42,12 +47,14 @@
 | 保底体感 | 连续多局统计 legendary/combo 出现频率 |
 | Dice 质量批次 1/2/3 | 每个 dice 至少触发/结束/死亡清理各一次 |
 
-## 仍需后续批次（不影响本次收工）
+## 已评估、无需继续改的项
 
-- 纯随机类：`Lucky`、`Lottery`、`Fool`
-- 信息干扰类：`InfoHole`（已软禁用）、`RadarJammer`
-- 武器专精类：`DeagleKing`、`SniperElite`
-- 这些不是阻塞项；当前版本可正常发布和游玩。
+- `Fool`：已有连续 3 次未命中后必中 + 无敌，保留。
+- `SniperElite`：开镜蓄力本身有取舍，保留。
+- `DeagleKing`：沙鹰爆头回血，保留。
+- `RadarJammer`：击杀触发，有交互，保留。
+- `InfoHole`：默认软禁用，保留。
+- 其他纯数值 dice：已通过 Registry 审计，不再逐个加主动技。
 
 ## 回滚
 

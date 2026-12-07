@@ -1,21 +1,24 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.InteropServices;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
-using CounterStrikeSharp.API.Modules.Utils;
 using Microsoft.Extensions.Localization;
+using RollTheDice.Configs;
 using RollTheDice.Enums;
 using RollTheDice.Utils;
 
 namespace RollTheDice.Dices;
 
+/// <summary>
+/// 幸运星 Lucky：每 N 秒获得 1 枚幸运币（最多 5），按 E 一次性兑现。
+/// 每枚幸运币给钱，并随机附带速度/伤害/回血/护甲 buff。
+/// </summary>
 public class Lucky : DiceBlueprint
 {
-	private readonly Dictionary<CCSPlayerController, float> _nextTickTime = new Dictionary<CCSPlayerController, float>();
+	private readonly Dictionary<CCSPlayerController, int> _coins = new Dictionary<CCSPlayerController, int>();
 
-	private readonly Dictionary<CCSPlayerController, float> _interval = new Dictionary<CCSPlayerController, float>();
+	private readonly Dictionary<CCSPlayerController, float> _nextCoin = new Dictionary<CCSPlayerController, float>();
 
 	private readonly Dictionary<CCSPlayerController, (float EndTime, float Multiplier, string Type)> _activeBuffs = new Dictionary<CCSPlayerController, (float, float, string)>();
 
@@ -23,19 +26,7 @@ public class Lucky : DiceBlueprint
 
 	public override string ClassName => "Lucky";
 
-	public override List<string> Listeners
-	{
-		get
-		{
-			int num = 1;
-			List<string> list = new List<string>(num);
-			CollectionsMarshal.SetCount(list, num);
-			Span<string> span = CollectionsMarshal.AsSpan(list);
-			int num2 = 0;
-			span[num2] = "OnTick";
-			return list;
-		}
-	}
+	public override List<string> Listeners => new List<string> { "OnTick", "OnPlayerButtonsChanged" };
 
 	public Lucky(PluginConfig GlobalConfig, MapConfig Config, IStringLocalizer Localizer)
 		: base(GlobalConfig, Config, Localizer)
@@ -45,159 +36,207 @@ public class Lucky : DiceBlueprint
 
 	public override void Add(CCSPlayerController player)
 	{
-		if (!((CEntityInstance)(object)player == (CEntityInstance)null) && ((CEntityInstance)player).IsValid && !((CEntityInstance)(object)((CBasePlayerController)player).Pawn?.Value == (CEntityInstance)null) && ((CEntityInstance)((CBasePlayerController)player).Pawn.Value).IsValid)
+		if (player == null || !player.IsValid || player.PlayerPawn?.Value == null || !player.PlayerPawn.Value.IsValid)
 		{
-			float num = _config.Dices.Lucky.IntervalMin + (float)_random.NextDouble() * (_config.Dices.Lucky.IntervalMax - _config.Dices.Lucky.IntervalMin);
-			_players.Add(player);
-			_nextTickTime[player] = Server.CurrentTime + num;
-			_interval[player] = num;
-			NotifyPlayers(player, ClassName, new Dictionary<string, string> { 
+			return;
+		}
+		_players.Add(player);
+		_coins[player] = 0;
+		_nextCoin[player] = Server.CurrentTime + RandomInterval();
+		if (DiceSynergy.HasPartner(player, "Lottery"))
+		{
+			DiceSynergy.AnnounceCombo(player, "彩票", "幸运币兑现时额外抽一次");
+		}
+		NotifyPlayers(player, ClassName, new Dictionary<string, string>
+		{
 			{
 				"playerName",
 				((CBasePlayerController)player).PlayerName
-			} });
-		}
+			}
+		});
 	}
 
 	public override void Remove(CCSPlayerController player, DiceRemoveReason reason = DiceRemoveReason.GameLogic)
 	{
-		DamageBonusManager.Unregister(player, "Lucky");
-		SpeedBonusManager.Unregister(player, "Lucky");
-		_players.Remove(player);
-		_nextTickTime.Remove(player);
-		_interval.Remove(player);
+		UnregisterBuffs(player);
+		_coins.Remove(player);
+		_nextCoin.Remove(player);
 		_activeBuffs.Remove(player);
-		if ((CEntityInstance)(object)((player == null) ? null : player.PlayerPawn?.Value) != (CEntityInstance)null && ((CEntityInstance)player.PlayerPawn.Value).IsValid)
+		_players.Remove(player);
+	}
+
+	public override void OnHolderRemoved(ulong steamId, DiceRemoveReason reason)
+	{
+		CCSPlayerController? player = Utilities.GetPlayers().FirstOrDefault(p => p != null && p.IsValid && p.SteamID == steamId);
+		if (player != null)
 		{
-			player.PlayerPawn.Value.VelocityModifier = 1f + SpeedBonusManager.GetEffective(player, 100f);
-			Utilities.SetStateChanged((CBaseEntity)(object)player.PlayerPawn.Value, "CCSPlayerPawn", "m_flVelocityModifier", 0);
+			UnregisterBuffs(player);
 		}
+		_coins.Keys.Where(p => p == null || !p.IsValid || p.SteamID == steamId).ToList().ForEach(p => _coins.Remove(p));
+		_nextCoin.Keys.Where(p => p == null || !p.IsValid || p.SteamID == steamId).ToList().ForEach(p => _nextCoin.Remove(p));
+		_activeBuffs.Keys.Where(p => p == null || !p.IsValid || p.SteamID == steamId).ToList().ForEach(p => _activeBuffs.Remove(p));
 	}
 
 	public override void Reset()
 	{
-		foreach (CCSPlayerController item in _players.ToList())
+		foreach (CCSPlayerController player in _players.ToList())
 		{
-			DamageBonusManager.Unregister(item, "Lucky");
-			SpeedBonusManager.Unregister(item, "Lucky");
-			if ((CEntityInstance)(object)((item == null) ? null : item.PlayerPawn?.Value) != (CEntityInstance)null && ((CEntityInstance)item.PlayerPawn.Value).IsValid)
-			{
-				item.PlayerPawn.Value.VelocityModifier = 1f + SpeedBonusManager.GetEffective(item, 100f);
-				Utilities.SetStateChanged((CBaseEntity)(object)item.PlayerPawn.Value, "CCSPlayerPawn", "m_flVelocityModifier", 0);
-			}
+			UnregisterBuffs(player);
 		}
-		_players.Clear();
-		_nextTickTime.Clear();
-		_interval.Clear();
+		_coins.Clear();
+		_nextCoin.Clear();
 		_activeBuffs.Clear();
+		_players.Clear();
+	}
+
+	public override void Destroy()
+	{
+		Reset();
 	}
 
 	public void OnTick()
 	{
-		float now = Server.CurrentTime;
-		List<CCSPlayerController> list = (from kv in _activeBuffs
-			where now >= kv.Value.EndTime
-			select kv.Key).ToList();
-		foreach (CCSPlayerController item in list)
-		{
-			if (_activeBuffs.TryGetValue(item, out var expired))
-			{
-				if (expired.Item3 == "damage")
-				{
-					DamageBonusManager.Unregister(item, "Lucky");
-				}
-				else if (expired.Item3 == "speed")
-				{
-					SpeedBonusManager.Unregister(item, "Lucky");
-				}
-			}
-			_activeBuffs.Remove(item);
-			if ((CEntityInstance)(object)((item == null) ? null : item.PlayerPawn?.Value) != (CEntityInstance)null && ((CEntityInstance)item.PlayerPawn.Value).IsValid)
-			{
-				item.PlayerPawn.Value.VelocityModifier = 1f + SpeedBonusManager.GetEffective(item, 100f);
-				Utilities.SetStateChanged((CBaseEntity)(object)item.PlayerPawn.Value, "CCSPlayerPawn", "m_flVelocityModifier", 0);
-			}
-		}
-		foreach (var (val2, tuple2) in _activeBuffs)
-		{
-			if (tuple2.Item3 == "speed" && (CEntityInstance)(object)((val2 == null) ? null : val2.PlayerPawn?.Value) != (CEntityInstance)null && ((CEntityInstance)val2.PlayerPawn.Value).IsValid)
-			{
-				val2.PlayerPawn.Value.VelocityModifier = 1f + SpeedBonusManager.GetEffective(val2, 100f);
-				Utilities.SetStateChanged((CBaseEntity)(object)val2.PlayerPawn.Value, "CCSPlayerPawn", "m_flVelocityModifier", 0);
-			}
-		}
-		if (_nextTickTime.Count == 0)
+		if (_players.Count == 0)
 		{
 			return;
 		}
-		foreach (CCSPlayerController item2 in _players.ToList())
+		float now = Server.CurrentTime;
+		LuckyConfig cfg = _config.Dices.Lucky;
+		// 过期 buff 清理
+		foreach (CCSPlayerController player in _activeBuffs.Keys.ToList())
 		{
-			try
+			if (_activeBuffs.TryGetValue(player, out var buff) && now >= buff.EndTime)
 			{
-				if ((CEntityInstance)(object)item2 == (CEntityInstance)null || !((CEntityInstance)item2).IsValid || (CEntityInstance)(object)item2.PlayerPawn?.Value == (CEntityInstance)null || !((CEntityInstance)item2.PlayerPawn.Value).IsValid || ((CBaseEntity)item2.PlayerPawn.Value).LifeState != 0 || item2.InGameMoneyServices == null || !_nextTickTime.TryGetValue(item2, out var value) || value > now)
-				{
-					continue;
-				}
-				int num = _random.Next(_config.Dices.Lucky.MoneyMin, _config.Dices.Lucky.MoneyMax + 1);
-				item2.InGameMoneyServices.Account += num;
-				Utilities.SetStateChanged((CBaseEntity)(object)item2, "CCSPlayerController", "m_pInGameMoneyServices", 0);
-				string value2 = "";
-				if (_activeBuffs.TryGetValue(item2, out var previous) && previous.Item3 == "damage")
-				{
-					DamageBonusManager.Unregister(item2, "Lucky");
-				}
-				if (_activeBuffs.TryGetValue(item2, out var previousSpeed) && previousSpeed.Item3 == "speed")
-				{
-					SpeedBonusManager.Unregister(item2, "Lucky");
-					if (((CEntityInstance)item2.PlayerPawn.Value).IsValid)
-					{
-						item2.PlayerPawn.Value.VelocityModifier = 1f + SpeedBonusManager.GetEffective(item2, 100f);
-						Utilities.SetStateChanged((CBaseEntity)(object)item2.PlayerPawn.Value, "CCSPlayerPawn", "m_flVelocityModifier", 0);
-					}
-				}
-				switch (_random.Next(0, 4))
-				{
-				case 0:
-					if (((CEntityInstance)item2.PlayerPawn.Value).IsValid)
-					{
-						SpeedBonusManager.Register(item2, "Lucky", 0.2f);
-						item2.PlayerPawn.Value.VelocityModifier = 1f + SpeedBonusManager.GetEffective(item2, 100f);
-						Utilities.SetStateChanged((CBaseEntity)(object)item2.PlayerPawn.Value, "CCSPlayerPawn", "m_flVelocityModifier", 0);
-						_activeBuffs[item2] = (now + 5f, 1.2f, "speed");
-					}
-					value2 = "⚡加速";
-					break;
-				case 1:
-					_activeBuffs[item2] = (now + 5f, 1.2f, "damage");
-					DamageBonusManager.Register(item2, "Lucky", 1.2f - 1f);
-					value2 = "\ud83d\udcaa增伤";
-					break;
-				case 2:
-				{
-					CCSPlayerPawn value4 = item2.PlayerPawn.Value;
-					((CBaseEntity)value4).Health = Math.Min(((CBaseEntity)value4).MaxHealth, ((CBaseEntity)value4).Health + 20);
-					Utilities.SetStateChanged((CBaseEntity)(object)value4, "CBaseEntity", "m_iHealth", 0);
-					value2 = "❤回血";
-					break;
-				}
-				case 3:
-				{
-					CCSPlayerPawn value3 = item2.PlayerPawn.Value;
-					value3.ArmorValue = Math.Min(100, value3.ArmorValue + 20);
-					Utilities.SetStateChanged((CBaseEntity)(object)value3, "CCSPlayerPawn", "m_ArmorValue", 0);
-					value2 = "\ud83d\udee1护甲";
-					break;
-				}
-				}
-				item2.PrintToCenterAlert($"\ud83c\udf40 幸运金币 +${num}! {value2}!");
-				float num2 = (_interval.TryGetValue(item2, out var value5) ? value5 : (_config.Dices.Lucky.IntervalMin + (float)_random.NextDouble() * (_config.Dices.Lucky.IntervalMax - _config.Dices.Lucky.IntervalMin)));
-				_nextTickTime[item2] = now + num2;
-			}
-			catch
-			{
-				_nextTickTime.Remove(item2);
-				_interval.Remove(item2);
+				UnregisterBuffs(player);
 			}
 		}
+		foreach (CCSPlayerController player in _players.ToList())
+		{
+			CCSPlayerPawn? pawn = player?.PlayerPawn?.Value;
+			if (player == null || !player.IsValid || pawn == null || !pawn.IsValid || pawn.LifeState != 0)
+			{
+				continue;
+			}
+			int coins = _coins.TryGetValue(player, out int c) ? c : 0;
+			if (coins >= Math.Max(1, cfg.MaxCoins))
+			{
+				continue;
+			}
+			float next = _nextCoin.TryGetValue(player, out float n) ? n : now;
+			if (now < next)
+			{
+				continue;
+			}
+			coins++;
+			_coins[player] = coins;
+			_nextCoin[player] = now + RandomInterval();
+			player.PrintToCenterAlert($"🍀 幸运币 {coins}/{cfg.MaxCoins}（按 E 兑现）");
+		}
+	}
+
+	public void OnPlayerButtonsChanged(CCSPlayerController player, PlayerButtons pressed, PlayerButtons released)
+	{
+		if (player == null || !player.IsValid || (pressed & PlayerButtons.Use) == 0 || !HasPlayer(player.SteamID))
+		{
+			return;
+		}
+		LuckyConfig cfg = _config.Dices.Lucky;
+		int coins = _coins.TryGetValue(player, out int c) ? c : 0;
+		if (coins <= 0)
+		{
+			player.PrintToCenterAlert("🍀 还没有幸运币");
+			return;
+		}
+		_coins[player] = 0;
+		int draws = coins + (DiceSynergy.HasPartner(player, "Lottery") ? 1 : 0);
+		int money = Math.Max(0, cfg.CoinMoney) * coins;
+		if (player.InGameMoneyServices != null && money > 0)
+		{
+			player.InGameMoneyServices.Account += money;
+			Utilities.SetStateChanged(player, "CCSPlayerController", "m_pInGameMoneyServices", 0);
+		}
+		List<string> results = new List<string>();
+		for (int i = 0; i < draws; i++)
+		{
+			int roll = _random.Next(0, 4);
+			switch (roll)
+			{
+				case 0:
+					ApplyBuff(player, "speed", 0.2f, 5f);
+					results.Add("加速");
+					break;
+				case 1:
+					ApplyBuff(player, "damage", 0.2f, 5f);
+					results.Add("增伤");
+					break;
+				case 2:
+					Heal(player, 20);
+					results.Add("回血");
+					break;
+				default:
+					Armor(player, 20);
+					results.Add("护甲");
+					break;
+			}
+		}
+		player.PrintToCenterAlert($"🍀 兑现 {coins} 枚：+${money}，{string.Join("/", results)}");
+	}
+
+	private void ApplyBuff(CCSPlayerController player, string type, float amount, float seconds)
+	{
+		UnregisterBuffs(player);
+		if (type == "speed")
+		{
+			SpeedBonusManager.Register(player, "Lucky", amount, durationSeconds: seconds);
+		}
+		else
+		{
+			DamageBonusManager.Register(player, "Lucky", amount, durationSeconds: seconds);
+		}
+		_activeBuffs[player] = (Server.CurrentTime + seconds, amount, type);
+	}
+
+	private void UnregisterBuffs(CCSPlayerController player)
+	{
+		if (player == null || !player.IsValid)
+		{
+			return;
+		}
+		SpeedBonusManager.Unregister(player, "Lucky");
+		DamageBonusManager.Unregister(player, "Lucky");
+		CCSPlayerPawn? pawn = player.PlayerPawn?.Value;
+		if (pawn != null && pawn.IsValid)
+		{
+			pawn.VelocityModifier = 1f + SpeedBonusManager.GetEffective(player);
+			Utilities.SetStateChanged(pawn, "CCSPlayerPawn", "m_flVelocityModifier", 0);
+		}
+	}
+
+	private static void Heal(CCSPlayerController player, int amount)
+	{
+		CCSPlayerPawn? pawn = player?.PlayerPawn?.Value;
+		if (pawn == null || !pawn.IsValid)
+		{
+			return;
+		}
+		pawn.Health = Math.Min(pawn.Health + amount, pawn.MaxHealth);
+		Utilities.SetStateChanged(pawn, "CBaseEntity", "m_iHealth", 0);
+	}
+
+	private static void Armor(CCSPlayerController player, int amount)
+	{
+		CCSPlayerPawn? pawn = player?.PlayerPawn?.Value;
+		if (pawn == null || !pawn.IsValid)
+		{
+			return;
+		}
+		pawn.ArmorValue = Math.Min(100, pawn.ArmorValue + amount);
+		Utilities.SetStateChanged(pawn, "CCSPlayerPawn", "m_ArmorValue", 0);
+	}
+
+	private float RandomInterval()
+	{
+		LuckyConfig cfg = _config.Dices.Lucky;
+		return Math.Max(1f, cfg.IntervalMin + (float)_random.NextDouble() * Math.Max(0f, cfg.IntervalMax - cfg.IntervalMin));
 	}
 }

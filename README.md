@@ -42,7 +42,7 @@
 | **回合 MVP 奖励** | 回合 MVP 下回合额外获得 1 个骰子；仅真人、不叠加 |
 | **软/硬保底** | Epic 18 抽、Legendary 60 抽硬保底；软保底渐进，稀有度不会泛滥 |
 | **狼群 opt-in** | `!rtd pack on/off`；默认只增强自己，队友开启后才接受 Wolf 狼群/狼嚎增益 |
-| **Dice 质量重构** | Capitalist、JumpHeal、PistolMaster、PoisonBlade、Thorns、Frostmourne、Echo、Prophet、NoExplosives、Jammer、InfiniteAmmo |
+| **Dice 质量重构** | Capitalist、JumpHeal、PistolMaster、PoisonBlade、Thorns、Frostmourne、Echo、Prophet、NoExplosives、Jammer、Lucky、Lottery、IronHead、Bank、InfiniteAmmo |
 | **全中文界面** | 所有提示、骰子名、描述均已汉化 |
 | **高度可配置** | 每个骰子的参数均通过 JSON 配置，支持地图级覆盖 |
 
