@@ -54,7 +54,6 @@
   "command.rtd.status.cardmode": "{default}  模式：{green}卡片三选一",
   "command.rtd.status.card.auto.on": "{default}  自动弹卡：{green}开",
   "command.rtd.status.card.auto.off": "{default}  自动弹卡：{red}关（{green}!rtd card on{default} 开启）",
-  "command.rtd.card.disabled": "{purple}[RollTheDice] {default}当前未启用卡片模式。",
   "command.rtd.card.on": "{purple}[RollTheDice] {default}已开启每回合自动弹卡。",
   "command.rtd.card.off": "{purple}[RollTheDice] {default}已关闭每回合自动弹卡；仍可用 {green}!rtd{default} 手动打开。",
   "command.rtd.card.status.on": "{purple}[RollTheDice] {default}自动弹卡：{green}开{default}。输入 {green}!rtd card off{default} 关闭。",
