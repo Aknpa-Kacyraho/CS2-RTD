@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.6.0 — 2026-12-07
+
+### Added
+
+- **回合 MVP 奖励**：MVP 下回合额外获得 1 个 dice；先随机发放，三选一玩家仍可选第二个；仅真人、不叠加。
+- **`!rtd pack on/off`**：Wolf 狼群增益 opt-in；默认只增强自己，队友开启后才接受狼嚎/狼群数量加成。
+- **Combo 跨玩家展示**：`!rtd combo` 按队伍收集 dice，显示 combo 名和参与者，不再只查自己。
+- **Dice 质量审计框架**：`docs/dice-quality-review.md`（五维评分、十类优先、三条强度约束）。
+
+### Changed
+
+- **保底**：Epic 18 抽硬保底、Legendary 60 抽硬保底；新增软保底（Epic 第 10 抽起 +0.3/抽，Legendary 第 30 抽起 +0.05/抽）。100 万次模拟：legendary+combo 约 4.8%，每 24 抽平均 1.16 个；旧 8/30 为 7.2% / 1.73 个。
+- **`InfiniteAmmo` 重做**：弹匣打空才补满，补弹后 1.5 秒移速 -10%（弹药过载），不再无条件无限弹药。
+- Wolf 狼群数量收益 `min(count, 3)` 递减，避免 5 只狼叠 5 倍。
+
+### Fixed
+
+- Combo 不再只按当前玩家 dice 判断；队友持有另一半也能正确显示和触发。
+- Wolf/WolfKing 不再强迫队友接受狼群增益。
+
+### Tests
+
+- Registry 79/79；Config 43/43；构建 0 warning / 0 error；dedicated 加载成功。
+- 保底模拟 100 万次（脚本 `artifacts/rtd_pity_sim.js`）。
+
 ## 1.5.0 — 2026-12-07
 
 ### Added

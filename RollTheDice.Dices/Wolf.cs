@@ -148,6 +148,12 @@ public class Wolf : DiceBlueprint
 			{
 				continue;
 			}
+			// 队友必须主动 !rtd pack on 才接受狼嚎；自己的狼嚎始终生效。
+			if (candidate.SteamID != player.SteamID &&
+				!(RollTheDice.Instance?.IsWolfPackOptIn(candidate.SteamID) ?? false))
+			{
+				continue;
+			}
 			CCSPlayerPawn? candidatePawn = candidate.PlayerPawn?.Value;
 			if (candidatePawn == null || !((CEntityInstance)candidatePawn).IsValid ||
 				((CBaseEntity)candidatePawn).LifeState != 0)
@@ -187,7 +193,13 @@ public class Wolf : DiceBlueprint
 		{
 			if (!((CEntityInstance)(object)player == (CEntityInstance)null) && ((CEntityInstance)player).IsValid && !((CEntityInstance)(object)player.PlayerPawn?.Value == (CEntityInstance)null) && ((CEntityInstance)player.PlayerPawn.Value).IsValid && !_bonusGranted.Contains(((CBasePlayerController)player).SteamID))
 			{
-				int num = _players.Count((CCSPlayerController p) => ((CEntityInstance)p).IsValid && ((CBaseEntity)p).TeamNum == ((CBaseEntity)player).TeamNum);
+				int num = _players.Count((CCSPlayerController p) =>
+					((CEntityInstance)p).IsValid &&
+					((CBaseEntity)p).TeamNum == ((CBaseEntity)player).TeamNum &&
+					(p.SteamID == player.SteamID ||
+					 (RollTheDice.Instance != null && RollTheDice.Instance.IsWolfPackOptIn(p.SteamID))));
+				// 狼群数量收益递减，避免 5 只狼直接叠出 5 倍。
+				num = Math.Min(num, 3);
 				if (DiceSynergy.HasPartner(player, "WolfKing"))
 				{
 					num++;

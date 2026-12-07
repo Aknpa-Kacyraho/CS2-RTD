@@ -103,6 +103,11 @@ public partial class RollTheDice
 					continue;
 				}
 				PlayerConfig config = GetOrCreatePlayerConfig(player);
+				// 回合 MVP 的额外 dice 先随机发放；三选一玩家仍然保留第二次选择。
+				if (_mvpBonusThisRound.Contains(player.SteamID))
+				{
+					RollRandomFromCardPool(player);
+				}
 				// 已验证的玩家每回合三选一；未验证的只尝试一次，避免没装 UI 的玩家每回合
 				// 都对着空白等 15 秒。明确关闭的玩家直接随机。
 				if (config.CardHudEnabled && (config.CardHudVerified || !config.CardHudAttempted))
@@ -111,7 +116,11 @@ public partial class RollTheDice
 				}
 				else
 				{
-					RollRandomFromCardPool(player);
+					int rolls = GetMaxDiceCount(player) - GetDiceRollCount(player);
+					for (int i = 0; i < rolls; i++)
+					{
+						RollRandomFromCardPool(player);
+					}
 				}
 			}
 		}, TimerFlags.STOP_ON_MAPCHANGE);
@@ -347,16 +356,17 @@ public partial class RollTheDice
 				return forced;
 			}
 		}
-		return DrawWeightedTier(exclude);
+		return DrawWeightedTier(steamId, exclude);
 	}
 
-	private string? DrawWeightedTier(HashSet<string> exclude)
+	private string? DrawWeightedTier(ulong steamId, HashSet<string> exclude)
 	{
 		RarityConfig? rarity = CurrentRarity;
 		if (rarity?.TierWeights == null || rarity.TierWeights.Count == 0)
 		{
 			return null;
 		}
+		CardPityState pity = GetPity(steamId);
 		List<(string Tier, float Weight)> tiers = new List<(string, float)>();
 		float total = 0f;
 		foreach (KeyValuePair<string, float> entry in rarity.TierWeights)
@@ -365,8 +375,20 @@ public partial class RollTheDice
 			{
 				continue;
 			}
-			tiers.Add((entry.Key, entry.Value));
-			total += entry.Value;
+			float weight = entry.Value;
+			// 软保底：只加权重，不直接改档；硬保底仍在 DrawCardTier 里兜底。
+			if (entry.Key == "epic" && CardConfig.SoftPityEpicStart > 0)
+			{
+				int miss = Math.Max(0, pity.EpicMisses - CardConfig.SoftPityEpicStart + 1);
+				weight += Math.Max(0f, CardConfig.SoftPityEpicStep) * miss;
+			}
+			else if (entry.Key == "legendary" && CardConfig.SoftPityLegendaryStart > 0)
+			{
+				int miss = Math.Max(0, pity.LegendaryMisses - CardConfig.SoftPityLegendaryStart + 1);
+				weight += Math.Max(0f, CardConfig.SoftPityLegendaryStep) * miss;
+			}
+			tiers.Add((entry.Key, weight));
+			total += weight;
 		}
 		if (tiers.Count == 0 || total <= 0f)
 		{

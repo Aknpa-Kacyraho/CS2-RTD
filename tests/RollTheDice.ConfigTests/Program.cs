@@ -293,7 +293,7 @@ internal static class Program
 		Check("15b same tier default true", legacy?.SameTierCandidates == true);
 		Check("15c exclude held default true", legacy?.ExcludeHeld == true);
 		Check("15d reroll default one", legacy?.RerollPerRound == 1);
-		Check("15e pity defaults zero", legacy?.PityEpic == 0 && legacy?.PityLegendary == 0);
+		Check("15e pity defaults 18/60", legacy?.PityEpic == 18 && legacy?.PityLegendary == 60);
 
 		CardChoiceConfig? custom = JsonSerializer.Deserialize<CardChoiceConfig>(
 			"""{"reroll_per_round":3,"pity_epic":10,"pity_legendary":35,"same_tier_candidates":false}""");

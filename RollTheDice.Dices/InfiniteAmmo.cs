@@ -1,33 +1,27 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.InteropServices;
+using System.Linq;
+using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
-using CounterStrikeSharp.API.Modules.Utils;
 using Microsoft.Extensions.Localization;
+using RollTheDice.Enums;
+using RollTheDice.Utils;
 
 namespace RollTheDice.Dices;
 
+/// <summary>
+/// 无限火力：弹匣打空后自动补满，但补弹会带来 1.5 秒的"弹药过载"减速。
+/// 从纯被动无限弹药改成有取舍的节奏资源。
+/// </summary>
 public class InfiniteAmmo : DiceBlueprint
 {
-	public readonly Random _random = new Random();
+	private readonly Dictionary<ulong, float> _overloadUntil = new Dictionary<ulong, float>();
 
 	public override string ClassName => "InfiniteAmmo";
 
-	public override List<string> Events
-	{
-		get
-		{
-			int num = 2;
-			List<string> list = new List<string>(num);
-			CollectionsMarshal.SetCount(list, num);
-			Span<string> span = CollectionsMarshal.AsSpan(list);
-			int num2 = 0;
-			span[num2] = "EventWeaponFire";
-			num2++;
-			span[num2] = "EventWeaponReload";
-			return list;
-		}
-	}
+	public override List<string> Listeners => new List<string> { "OnTick" };
+
+	public override List<string> Events => new List<string> { "EventWeaponFire", "EventWeaponReload" };
 
 	public InfiniteAmmo(PluginConfig GlobalConfig, MapConfig Config, IStringLocalizer Localizer)
 		: base(GlobalConfig, Config, Localizer)
@@ -37,55 +31,71 @@ public class InfiniteAmmo : DiceBlueprint
 
 	public HookResult EventWeaponFire(EventWeaponFire @event, GameEventInfo info)
 	{
-		//IL_0030: Unknown result type (might be due to invalid IL or missing references)
-		//IL_00a2: Unknown result type (might be due to invalid IL or missing references)
-		//IL_0080: Unknown result type (might be due to invalid IL or missing references)
-		//IL_009f: Unknown result type (might be due to invalid IL or missing references)
-		CCSPlayerController userid = @event.Userid;
-		if ((CEntityInstance)(object)userid == (CEntityInstance)null || !((CEntityInstance)userid).IsValid || !_players.Contains(userid))
+		CCSPlayerController? userid = @event.Userid;
+		if (userid == null || !userid.IsValid || !_players.Contains(userid))
 		{
-			return (HookResult)0;
+			return HookResult.Continue;
 		}
-		CHandle<CCSPlayerPawn> playerPawn = userid.PlayerPawn;
-		object obj;
-		if (playerPawn == null)
+		CBasePlayerWeapon? weapon = userid.PlayerPawn?.Value?.WeaponServices?.ActiveWeapon?.Value;
+		if (weapon == null || !weapon.IsValid || weapon.Clip1 > 0)
 		{
-			obj = null;
+			// 还有子弹：正常消耗，不补。
+			return HookResult.Continue;
 		}
-		else
-		{
-			CCSPlayerPawn value = playerPawn.Value;
-			if (value == null)
-			{
-				obj = null;
-			}
-			else
-			{
-				CPlayer_WeaponServices weaponServices = ((CBasePlayerPawn)value).WeaponServices;
-				obj = ((weaponServices == null) ? null : weaponServices.ActiveWeapon?.Value);
-			}
-		}
-		CBasePlayerWeapon val = (CBasePlayerWeapon)obj;
-		if (val == null || !((CEntityInstance)val).IsValid)
-		{
-			return (HookResult)0;
-		}
-		ref int clip = ref val.Clip1;
-		CBasePlayerWeaponVData vData = val.VData;
-		clip = ((vData != null) ? vData.MaxClip1 : 30);
-		return (HookResult)0;
+		int maxClip = weapon.VData?.MaxClip1 ?? 30;
+		weapon.Clip1 = maxClip;
+		SpeedBonusManager.Register(userid, "InfiniteAmmoOverload", -0.1f, durationSeconds: 1.5f);
+		_overloadUntil[userid.SteamID] = Server.CurrentTime + 1.5f;
+		userid.PrintToCenterAlert("弹药过载：弹匣已补满，1.5 秒内移速 -10%");
+		return HookResult.Continue;
 	}
 
 	public HookResult EventWeaponReload(EventWeaponReload @event, GameEventInfo info)
 	{
-		//IL_0034: Unknown result type (might be due to invalid IL or missing references)
-		//IL_0030: Unknown result type (might be due to invalid IL or missing references)
-		//IL_0037: Unknown result type (might be due to invalid IL or missing references)
-		CCSPlayerController userid = @event.Userid;
-		if ((CEntityInstance)(object)userid == (CEntityInstance)null || !((CEntityInstance)userid).IsValid || !_players.Contains(userid))
+		CCSPlayerController? userid = @event.Userid;
+		if (userid == null || !userid.IsValid || !_players.Contains(userid))
 		{
-			return (HookResult)0;
+			return HookResult.Continue;
 		}
-		return (HookResult)4;
+		// 不需要换弹：阻止换弹动作，保持射击节奏。
+		return HookResult.Stop;
+	}
+
+	public void OnTick()
+	{
+		float now = Server.CurrentTime;
+		foreach (CCSPlayerController player in _players.ToList())
+		{
+			CCSPlayerPawn? pawn = player?.PlayerPawn?.Value;
+			if (player == null || !player.IsValid || pawn == null || !pawn.IsValid || pawn.LifeState != 0)
+			{
+				continue;
+			}
+			ulong steamId = player.SteamID;
+			if (_overloadUntil.TryGetValue(steamId, out float until) && now >= until)
+			{
+				_overloadUntil.Remove(steamId);
+				SpeedBonusManager.Unregister(player, "InfiniteAmmoOverload");
+			}
+			float effective = SpeedBonusManager.GetEffective(player);
+			pawn.VelocityModifier = 1f + effective;
+			Utilities.SetStateChanged(pawn, "CCSPlayerPawn", "m_flVelocityModifier", 0);
+		}
+	}
+
+	public override void OnHolderRemoved(ulong steamId, DiceRemoveReason reason)
+	{
+		_overloadUntil.Remove(steamId);
+		SpeedBonusManager.UnregisterBySteamId(steamId, "InfiniteAmmoOverload");
+	}
+
+	public override void Reset()
+	{
+		foreach (CCSPlayerController player in _players.ToList())
+		{
+			SpeedBonusManager.Unregister(player, "InfiniteAmmoOverload");
+		}
+		_overloadUntil.Clear();
+		base.Reset();
 	}
 }

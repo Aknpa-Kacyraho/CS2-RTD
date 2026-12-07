@@ -59,26 +59,52 @@ public partial class RollTheDice
 
 	private void PrintComboStatus(CCSPlayerController player, CommandInfo command)
 	{
-		HashSet<string> active = new HashSet<string>(
-			GetDiceOf(player).Select(dice => dice.ClassName),
-			StringComparer.OrdinalIgnoreCase);
-		List<string> names = new List<string>();
-		foreach (var (a, b, name) in DiceSynergy._combos)
+		// Combo 是跨玩家的：只要同队有人持 A、有人持 B 就激活。
+		// 先按队伍收集 dice 及其持有者，再匹配 combo，避免只显示自己持有的部分。
+		Dictionary<string, List<string>> owners = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+		int team = player.TeamNum;
+		foreach (CCSPlayerController teammate in Utilities.GetPlayers())
 		{
-			if (active.Contains(a) && active.Contains(b) && !names.Contains(name))
+			if (teammate == null || !teammate.IsValid || teammate.IsBot || teammate.IsHLTV || teammate.TeamNum != team)
 			{
-				names.Add(name);
+				continue;
+			}
+			string owner = teammate.PlayerName;
+			foreach (DiceBlueprint dice in GetDiceOf(teammate))
+			{
+				if (!owners.TryGetValue(dice.ClassName, out List<string>? list))
+				{
+					list = new List<string>();
+					owners[dice.ClassName] = list;
+				}
+				if (!list.Contains(owner))
+				{
+					list.Add(owner);
+				}
 			}
 		}
+		List<(string Name, string Participants)> combos = new List<(string, string)>();
+		HashSet<string> seen = new HashSet<string>(StringComparer.Ordinal);
+		foreach (var (a, b, name) in DiceSynergy._combos)
+		{
+			if (!owners.ContainsKey(a) || !owners.ContainsKey(b) || !seen.Add(name))
+			{
+				continue;
+			}
+			List<string> participants = owners[a].Concat(owners[b]).Distinct().ToList();
+			combos.Add((name, string.Join(" + ", participants)));
+		}
 		command.ReplyToCommand(((BasePlugin)this).Localizer["command.rtd.combo.title"].Value);
-		if (names.Count == 0)
+		if (combos.Count == 0)
 		{
 			command.ReplyToCommand(((BasePlugin)this).Localizer["command.rtd.combo.none"].Value);
 			return;
 		}
-		foreach (string name in names)
+		foreach (var (name, participants) in combos.Take(12))
 		{
-			command.ReplyToCommand(((BasePlugin)this).Localizer["command.rtd.combo.line"].Value.Replace("{name}", name));
+			command.ReplyToCommand(((BasePlugin)this).Localizer["command.rtd.combo.line"].Value
+				.Replace("{name}", name)
+				.Replace("{participants}", participants));
 		}
 	}
 

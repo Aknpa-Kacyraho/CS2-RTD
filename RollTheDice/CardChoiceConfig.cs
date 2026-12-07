@@ -51,9 +51,25 @@ public class CardChoiceConfig
 
 	/// <summary>连续 N 次未获得 epic 及以上后，下一次强制 epic+；0 = 关闭。</summary>
 	[JsonPropertyName("pity_epic")]
-	public int PityEpic { get; set; } = 0;
+	public int PityEpic { get; set; } = 18;
 
 	/// <summary>连续 N 次未获得 legendary/combo 后，下一次强制其中之一；0 = 关闭。</summary>
 	[JsonPropertyName("pity_legendary")]
-	public int PityLegendary { get; set; } = 0;
+	public int PityLegendary { get; set; } = 60;
+
+	/// <summary>软保底从第几次未命中开始给 epic 加权重（0 = 关闭）。</summary>
+	[JsonPropertyName("soft_pity_epic_start")]
+	public int SoftPityEpicStart { get; set; } = 10;
+
+	/// <summary>软保底每次未命中给 epic 增加的权重百分点。</summary>
+	[JsonPropertyName("soft_pity_epic_step")]
+	public float SoftPityEpicStep { get; set; } = 0.3f;
+
+	/// <summary>软保底从第几次未命中开始给 legendary 加权重（0 = 关闭）。</summary>
+	[JsonPropertyName("soft_pity_legendary_start")]
+	public int SoftPityLegendaryStart { get; set; } = 30;
+
+	/// <summary>软保底每次未命中给 legendary 增加的权重百分点。</summary>
+	[JsonPropertyName("soft_pity_legendary_step")]
+	public float SoftPityLegendaryStep { get; set; } = 0.05f;
 }

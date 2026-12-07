@@ -42,6 +42,10 @@ public partial class RollTheDice : BasePlugin, IPluginConfig<PluginConfig>
 
 	private readonly Dictionary<CCSPlayerController, int> _playersThatRolledTheDice;
 
+	private readonly HashSet<ulong> _mvpBonusPending = new HashSet<ulong>();
+
+	private readonly HashSet<ulong> _mvpBonusThisRound = new HashSet<ulong>();
+
 	private readonly Dictionary<CCSPlayerController, int> _PlayerCooldown;
 
 	private readonly List<DiceBlueprint> _dices;
@@ -703,6 +707,30 @@ public partial class RollTheDice : BasePlugin, IPluginConfig<PluginConfig>
 			command.ReplyToCommand(((BasePlugin)this).Localizer["command.rtd.help.unknown"].Value.Replace("{arg}", cardMode));
 			return;
 		}
+		if (arg.Equals("pack", StringComparison.OrdinalIgnoreCase))
+		{
+			if (!_playerConfigs.TryGetValue(((CBasePlayerController)player).SteamID, out PlayerConfig packConfig))
+			{
+				packConfig = new PlayerConfig();
+				_playerConfigs.Add(((CBasePlayerController)player).SteamID, packConfig);
+			}
+			string packMode = (command.GetArg(2) ?? string.Empty).Trim();
+			if (packMode.Equals("on", StringComparison.OrdinalIgnoreCase) ||
+			    packMode.Equals("off", StringComparison.OrdinalIgnoreCase))
+			{
+				packConfig.WolfPackOptIn = packMode.Equals("on", StringComparison.OrdinalIgnoreCase);
+				UpdatePlayerConfig();
+				PluginConfigExtensions.Update<PluginConfig>(Config);
+				command.ReplyToCommand(((BasePlugin)this).Localizer[packConfig.WolfPackOptIn
+					? "command.rtd.pack.on"
+					: "command.rtd.pack.off"].Value);
+				return;
+			}
+			command.ReplyToCommand(((BasePlugin)this).Localizer[packConfig.WolfPackOptIn
+				? "command.rtd.pack.status.on"
+				: "command.rtd.pack.status.off"].Value);
+			return;
+		}
 		if (arg.Equals("auto", StringComparison.OrdinalIgnoreCase))
 		{
 			if (CardChoiceEnabled)
@@ -987,6 +1015,7 @@ public partial class RollTheDice : BasePlugin, IPluginConfig<PluginConfig>
 		((BasePlugin)this).RegisterEventHandler<EventRoundStart>((GameEventHandler<EventRoundStart>)OnRoundStart, (HookMode)1);
 		((BasePlugin)this).RegisterEventHandler<EventRoundFreezeEnd>((GameEventHandler<EventRoundFreezeEnd>)OnRoundFreezeEnd, (HookMode)1);
 		((BasePlugin)this).RegisterEventHandler<EventRoundEnd>((GameEventHandler<EventRoundEnd>)OnRoundEnd, (HookMode)1);
+		((BasePlugin)this).RegisterEventHandler<EventRoundMvp>((GameEventHandler<EventRoundMvp>)OnRoundMvp, (HookMode)1);
 		((BasePlugin)this).RegisterEventHandler<EventPlayerDeath>((GameEventHandler<EventPlayerDeath>)OnPlayerDeath, (HookMode)1);
 		((BasePlugin)this).RegisterEventHandler<EventPlayerHurt>((GameEventHandler<EventPlayerHurt>)OnPlayerHurtReveal, (HookMode)1);
 		((BasePlugin)this).RegisterEventHandler<EventWeaponFire>((GameEventHandler<EventWeaponFire>)OnWeaponFireCentral, (HookMode)1);
@@ -1033,6 +1062,7 @@ public partial class RollTheDice : BasePlugin, IPluginConfig<PluginConfig>
 		((BasePlugin)this).DeregisterEventHandler<EventRoundStart>((GameEventHandler<EventRoundStart>)OnRoundStart, (HookMode)1);
 		((BasePlugin)this).DeregisterEventHandler<EventRoundFreezeEnd>((GameEventHandler<EventRoundFreezeEnd>)OnRoundFreezeEnd, (HookMode)1);
 		((BasePlugin)this).DeregisterEventHandler<EventRoundEnd>((GameEventHandler<EventRoundEnd>)OnRoundEnd, (HookMode)1);
+		((BasePlugin)this).DeregisterEventHandler<EventRoundMvp>((GameEventHandler<EventRoundMvp>)OnRoundMvp, (HookMode)1);
 		((BasePlugin)this).DeregisterEventHandler<EventPlayerDeath>((GameEventHandler<EventPlayerDeath>)OnPlayerDeath, (HookMode)1);
 		((BasePlugin)this).DeregisterEventHandler<EventPlayerHurt>((GameEventHandler<EventPlayerHurt>)OnPlayerHurtReveal, (HookMode)1);
 		((BasePlugin)this).DeregisterEventHandler<EventWeaponFire>((GameEventHandler<EventWeaponFire>)OnWeaponFireCentral, (HookMode)1);
@@ -1077,6 +1107,12 @@ public partial class RollTheDice : BasePlugin, IPluginConfig<PluginConfig>
 		}
 		Server.ExecuteCommand("host_timescale 1.0");
 		_playersThatRolledTheDice.Clear();
+		_mvpBonusThisRound.Clear();
+		foreach (ulong mvpId in _mvpBonusPending)
+		{
+			_mvpBonusThisRound.Add(mvpId);
+		}
+		_mvpBonusPending.Clear();
 		Goddess.ActiveThisRound = false;
 		Goddess.BlessedPlayers.Clear();
 		World.PendingExtraRolls.Clear();
@@ -1637,6 +1673,18 @@ public partial class RollTheDice : BasePlugin, IPluginConfig<PluginConfig>
 		StopSigilTimer();
 	}
 
+	private HookResult OnRoundMvp(EventRoundMvp @event, GameEventInfo info)
+	{
+		CCSPlayerController? mvp = @event.Userid;
+		if (mvp == null || !mvp.IsValid || mvp.IsBot || mvp.IsHLTV)
+		{
+			return HookResult.Continue;
+		}
+		_mvpBonusPending.Add(mvp.SteamID);
+		Server.PrintToChatAll($" {((BasePlugin)this).Localizer["command.prefix"].Value}{((BasePlugin)this).Localizer["mvp.bonus"].Value.Replace("{playerName}", mvp.PlayerName)}");
+		return HookResult.Continue;
+	}
+
 	private HookResult OnRoundEnd(EventRoundEnd @event, GameEventInfo info)
 	{
 		//IL_00c4: Unknown result type (might be due to invalid IL or missing references)
@@ -1647,6 +1695,7 @@ public partial class RollTheDice : BasePlugin, IPluginConfig<PluginConfig>
 		StopAutoRollTimer();
 		StopRoundReminder();
 		ClearCardChoices(closeMenus: true);
+		_mvpBonusThisRound.Clear();
 		// 移除 dice 之前播放"回合结束"特效。
 		DiceEffects.OnRoundEnd();
 		try
@@ -2550,6 +2599,12 @@ public partial class RollTheDice : BasePlugin, IPluginConfig<PluginConfig>
 		return _diceByName.TryGetValue(diceClassName, out DiceBlueprint? dice) ? dice : null;
 	}
 
+	/// <summary>队友 Wolf 是否允许把狼群/狼嚎增益施加到该玩家。</summary>
+	public bool IsWolfPackOptIn(ulong steamId)
+	{
+		return _playerConfigs.TryGetValue(steamId, out PlayerConfig? config) && config.WolfPackOptIn;
+	}
+
 	/// <summary>Player name without TAB dice/combo decoration; used by chat announcements.</summary>
 	public string GetTruePlayerName(CCSPlayerController player)
 	{
@@ -2677,6 +2732,11 @@ public partial class RollTheDice : BasePlugin, IPluginConfig<PluginConfig>
 			return 0;
 		}
 		int num = 1;
+		if (_mvpBonusThisRound.Contains(((CBasePlayerController)player).SteamID))
+		{
+			// 回合 MVP 下回合额外 1 个；HashSet 保证不叠加。
+			num++;
+		}
 		if (Reincarnation.PendingExtraDice.TryGetValue(((CBasePlayerController)player).SteamID, out var value2) && value2 > 0)
 		{
 			num += value2;
