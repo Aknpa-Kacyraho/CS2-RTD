@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.7.3 — 2026-12-07
+
+### Fixed
+
+- 补齐 `FourHorsemen` 四个子骰子的 `_other` / `_player` 文案，`dice_*` key 完整。
+- 去掉 `IceBeam` / `RoyalBarrier` / `Shield` / `World` 描述中的未替换占位符，避免自动显示效果时缺少数值。
+- `!rtd status` 提示改为“获得时效果已自动显示”，不再引导玩家手动查效果。
+
+### Tests
+
+- Registry 79/79；Config 43/43；构建 0 warning / 0 error；lang 无缺失 key、无重复 key。
+
 ## 1.7.2 — 2026-12-07
 
 ### Changed
