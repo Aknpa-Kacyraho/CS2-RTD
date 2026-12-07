@@ -21,9 +21,13 @@ public class NoExplosives : DiceBlueprint
 
 	private readonly Dictionary<nint, CCSPlayerController> _grenadesThrownByPlayers = new Dictionary<nint, CCSPlayerController>();
 
+	private readonly Dictionary<CCSPlayerController, float> _activeUntil = new Dictionary<CCSPlayerController, float>();
+
+	private readonly Dictionary<CCSPlayerController, float> _cooldownUntil = new Dictionary<CCSPlayerController, float>();
+
 	public override string ClassName => "NoExplosives";
 
-	public override List<string> Listeners => new List<string> { "OnEntitySpawned", "OnEntityTakeDamagePre" };
+	public override List<string> Listeners => new List<string> { "OnEntitySpawned", "OnEntityTakeDamagePre", "OnPlayerButtonsChanged", "OnTick" };
 
 	public NoExplosives(PluginConfig GlobalConfig, MapConfig Config, IStringLocalizer Localizer)
 		: base(GlobalConfig, Config, Localizer)
@@ -38,6 +42,8 @@ public class NoExplosives : DiceBlueprint
 			return;
 		}
 		_players.Add(player);
+		_activeUntil[player] = 0f;
+		_cooldownUntil[player] = 0f;
 		NotifyPlayers(player, ClassName, new Dictionary<string, string>
 		{
 			{
@@ -49,11 +55,15 @@ public class NoExplosives : DiceBlueprint
 
 	public override void Remove(CCSPlayerController player, DiceRemoveReason reason = DiceRemoveReason.GameLogic)
 	{
+		_activeUntil.Remove(player);
+		_cooldownUntil.Remove(player);
 		_players.Remove(player);
 	}
 
 	public override void Reset()
 	{
+		_activeUntil.Clear();
+		_cooldownUntil.Clear();
 		_players.Clear();
 		_grenadesThrownByPlayers.Clear();
 	}
@@ -133,10 +143,18 @@ public class NoExplosives : DiceBlueprint
 
 	private bool IsDisabledByAura(CCSPlayerController thrower, Vector position)
 	{
-		float radius = _config.Dices.NoExplosives.Radius;
+		NoExplosivesConfig cfg = _config.Dices.NoExplosives;
+		float now = Server.CurrentTime;
 		foreach (CCSPlayerController holder in _players.ToList())
 		{
 			if (holder == null || !holder.IsValid || ((CBaseEntity)holder).TeamNum == ((CBaseEntity)thrower).TeamNum)
+			{
+				continue;
+			}
+			float radius = _activeUntil.TryGetValue(holder, out float until) && now < until
+				? Math.Max(cfg.PassiveRadius, cfg.ActiveRadius)
+				: Math.Max(0f, cfg.PassiveRadius);
+			if (radius <= 0f)
 			{
 				continue;
 			}
@@ -152,6 +170,41 @@ public class NoExplosives : DiceBlueprint
 			}
 		}
 		return false;
+	}
+
+	public void OnPlayerButtonsChanged(CCSPlayerController player, PlayerButtons pressed, PlayerButtons released)
+	{
+		if (player == null || !player.IsValid || (pressed & PlayerButtons.Use) == 0 || !HasPlayer(player.SteamID))
+		{
+			return;
+		}
+		NoExplosivesConfig cfg = _config.Dices.NoExplosives;
+		float now = Server.CurrentTime;
+		if (_cooldownUntil.TryGetValue(player, out float cooldown) && now < cooldown)
+		{
+			player.PrintToCenterAlert($"🛡 反投掷力场冷却中：{Math.Ceiling(cooldown - now):0}s");
+			return;
+		}
+		_activeUntil[player] = now + Math.Max(1f, cfg.ActiveSeconds);
+		_cooldownUntil[player] = _activeUntil[player] + Math.Max(1f, cfg.Cooldown);
+		player.PrintToCenterAlert($"🛡 反投掷力场开启 {cfg.ActiveSeconds:0}s：范围 {cfg.ActiveRadius:0}");
+	}
+
+	public void OnTick()
+	{
+		if (_players.Count == 0)
+		{
+			return;
+		}
+		float now = Server.CurrentTime;
+		foreach (CCSPlayerController player in _players.ToList())
+		{
+			if (_activeUntil.TryGetValue(player, out float until) && until > 0f && now >= until)
+			{
+				_activeUntil[player] = 0f;
+				player.PrintToCenterAlert("🛡 反投掷力场结束");
+			}
+		}
 	}
 
 	private static nint CreatePhysicsModel(string model, float scale, Vector origin, QAngle angles, Vector velocity)

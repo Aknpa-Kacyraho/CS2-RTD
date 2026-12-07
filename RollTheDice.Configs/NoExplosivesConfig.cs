@@ -11,6 +11,19 @@ public class NoExplosivesConfig
 	[JsonPropertyName("radius")]
 	public float Radius { get; set; } = 600f;
 
+	/// <summary>被动失效范围；主动开启后扩大到 active_radius。</summary>
+	[JsonPropertyName("passive_radius")]
+	public float PassiveRadius { get; set; } = 200f;
+
+	[JsonPropertyName("active_radius")]
+	public float ActiveRadius { get; set; } = 500f;
+
+	[JsonPropertyName("active_seconds")]
+	public float ActiveSeconds { get; set; } = 3f;
+
+	[JsonPropertyName("cooldown")]
+	public float Cooldown { get; set; } = 20f;
+
 	[JsonPropertyName("model_scale")]
 	public float ModelScale { get; set; } = 1f;
 

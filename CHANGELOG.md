@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.7.0 — 2026-12-07
+
+### Changed
+
+- **`Prophet`**：每层抵挡增加 0.25 秒冷却，避免霰弹枪/多段伤害一发消耗多层；保持纯被动。
+- **`NoExplosives`**：被动 200 范围；按 E 开启 3 秒 500 范围反投掷力场，CD 20s。
+- **`Jammer`**：移除整回合永久 HUD 屏蔽；被动移速 +10%；按 E 开启 3 秒范围 HUD 干扰，CD 20s。
+
+### Docs
+
+- 新增 `docs/REMAINING-WORK.md`：收尾清单、真人验证清单、回滚路径。
+
+### Tests
+
+- Registry 79/79；Config 43/43；构建 0 warning / 0 error；dedicated 加载成功。
+
 ## 1.6.2 — 2026-12-07
 
 ### Changed

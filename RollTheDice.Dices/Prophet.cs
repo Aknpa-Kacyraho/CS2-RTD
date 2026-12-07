@@ -18,6 +18,8 @@ public class Prophet : DiceBlueprint
 
 	private readonly Dictionary<ulong, int> _lastBlockTick = new Dictionary<ulong, int>();
 
+	private readonly Dictionary<ulong, float> _blockCooldownUntil = new Dictionary<ulong, float>();
+
 	public override string ClassName => "Prophet";
 
 	public override List<string> Listeners => new List<string> { "OnTick", "OnPlayerTakeDamagePre" };
@@ -58,6 +60,7 @@ public class Prophet : DiceBlueprint
 		_stacks.Remove(steamID);
 		_nextGrant.Remove(steamID);
 		_lastBlockTick.Remove(steamID);
+		_blockCooldownUntil.Remove(steamID);
 	}
 
 	public override void Reset()
@@ -66,6 +69,7 @@ public class Prophet : DiceBlueprint
 		_stacks.Clear();
 		_nextGrant.Clear();
 		_lastBlockTick.Clear();
+		_blockCooldownUntil.Clear();
 	}
 
 	public override void Destroy()
@@ -134,7 +138,13 @@ public class Prophet : DiceBlueprint
 		{
 			return (HookResult)0;
 		}
+		float now = Server.CurrentTime;
+		if (_blockCooldownUntil.TryGetValue(steamID, out float blockUntil) && now < blockUntil)
+		{
+			return (HookResult)0;
+		}
 		_lastBlockTick[steamID] = Server.TickCount;
+		_blockCooldownUntil[steamID] = now + Math.Max(0.05f, _config.Dices.Prophet.BlockCooldown);
 		int remaining = stacks - 1;
 		_stacks[steamID] = remaining;
 		info.Damage = 0f;
