@@ -1,38 +1,28 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.InteropServices;
+using System.Linq;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
-using CounterStrikeSharp.API.Modules.Utils;
 using Microsoft.Extensions.Localization;
+using RollTheDice.Configs;
 using RollTheDice.Enums;
 using RollTheDice.Utils;
 
 namespace RollTheDice.Dices;
 
+/// <summary>
+/// 魔镜 Thorns：被动反弹 10% 原始伤害；按 E 开启 3 秒荆棘领域，反弹 50%。
+/// 从固定反伤改成"被动小反伤 + 主动窗口"的防御节奏。
+/// </summary>
 public class Thorns : DiceBlueprint
 {
-	private bool _comboActive;
+	private readonly Dictionary<CCSPlayerController, float> _activeUntil = new Dictionary<CCSPlayerController, float>();
 
-	private readonly Dictionary<CCSPlayerController, int> _reflectDamage = new Dictionary<CCSPlayerController, int>();
-
-	private readonly Random _random = new Random(Guid.NewGuid().GetHashCode());
+	private readonly Dictionary<CCSPlayerController, float> _cooldownUntil = new Dictionary<CCSPlayerController, float>();
 
 	public override string ClassName => "Thorns";
 
-	public override List<string> Listeners
-	{
-		get
-		{
-			int num = 1;
-			List<string> list = new List<string>(num);
-			CollectionsMarshal.SetCount(list, num);
-			Span<string> span = CollectionsMarshal.AsSpan(list);
-			int index = 0;
-			span[index] = "OnPlayerTakeDamagePre";
-			return list;
-		}
-	}
+	public override List<string> Listeners => new List<string> { "OnPlayerTakeDamagePre", "OnPlayerButtonsChanged", "OnTick" };
 
 	public Thorns(PluginConfig GlobalConfig, MapConfig Config, IStringLocalizer Localizer)
 		: base(GlobalConfig, Config, Localizer)
@@ -42,119 +32,116 @@ public class Thorns : DiceBlueprint
 
 	public override void Add(CCSPlayerController player)
 	{
-		if (!((CEntityInstance)(object)player == (CEntityInstance)null) && ((CEntityInstance)player).IsValid && !((CEntityInstance)(object)((CBasePlayerController)player).Pawn?.Value == (CEntityInstance)null) && ((CEntityInstance)((CBasePlayerController)player).Pawn.Value).IsValid)
+		if (player == null || !player.IsValid || player.PlayerPawn?.Value == null || !player.PlayerPawn.Value.IsValid)
 		{
-			_comboActive = DiceSynergy.HasPartner(player, "GuardianAngel") || DiceSynergy.HasPartner(player, "MagneticPulse");
-			int value = _random.Next(_config.Dices.Thorns.ReflectDamageMin, _config.Dices.Thorns.ReflectDamageMax + 1) + (_comboActive ? 10 : 0);
-			_players.Add(player);
-			if (DiceSynergy.HasPartner(player, "GuardianAngel"))
-			{
-				DiceSynergy.AnnounceCombo(player, "圣光荆棘", "圣光荆棘联动生效！");
-			}
-			if (DiceSynergy.HasPartner(player, "MagneticPulse"))
-			{
-				DiceSynergy.AnnounceCombo(player, "磁力荆棘", "魔镜反弹+磁力脉冲！双重重压！");
-			}
-			_reflectDamage[player] = value;
-			NotifyPlayers(player, ClassName, new Dictionary<string, string>
-			{
-				{
-					"playerName",
-					((CBasePlayerController)player).PlayerName
-				},
-				{
-					"damage",
-					value.ToString()
-				}
-			});
+			return;
 		}
+		_players.Add(player);
+		_activeUntil[player] = 0f;
+		_cooldownUntil[player] = 0f;
+		if (DiceSynergy.HasPartner(player, "GuardianAngel"))
+		{
+			DiceSynergy.AnnounceCombo(player, "圣光荆棘", "圣光让荆棘反伤更稳定");
+		}
+		NotifyPlayers(player, ClassName, new Dictionary<string, string>
+		{
+			{
+				"playerName",
+				((CBasePlayerController)player).PlayerName
+			}
+		});
 	}
 
 	public override void Remove(CCSPlayerController player, DiceRemoveReason reason = DiceRemoveReason.GameLogic)
 	{
+		_activeUntil.Remove(player);
+		_cooldownUntil.Remove(player);
 		_players.Remove(player);
-		_reflectDamage.Remove(player);
 	}
 
 	public override void Reset()
 	{
+		_activeUntil.Clear();
+		_cooldownUntil.Clear();
 		_players.Clear();
-		_reflectDamage.Clear();
 	}
 
 	public HookResult OnPlayerTakeDamagePre(CBaseEntity entity, CTakeDamageInfo info)
 	{
-		//IL_0058: Unknown result type (might be due to invalid IL or missing references)
-		//IL_011e: Unknown result type (might be due to invalid IL or missing references)
-		//IL_00ca: Unknown result type (might be due to invalid IL or missing references)
-		//IL_011b: Unknown result type (might be due to invalid IL or missing references)
-		//IL_00f2: Unknown result type (might be due to invalid IL or missing references)
-		if ((CEntityInstance)(object)entity == (CEntityInstance)null || !((CEntityInstance)entity).IsValid || (CEntityInstance)(object)info.Attacker.Value == (CEntityInstance)null || !((CEntityInstance)info.Attacker.Value).IsValid)
+		if (_players.Count == 0 || info == null || info.Damage <= 0f)
 		{
-			return (HookResult)0;
+			return HookResult.Continue;
 		}
-		CCSPlayerPawn obj = ((NativeObject)entity).As<CCSPlayerPawn>();
-		object obj2;
-		if (obj == null)
+		CCSPlayerController? victim = PlayerResolver.FromEntity(entity);
+		if (victim == null || !victim.IsValid || !_players.Contains(victim))
 		{
-			obj2 = null;
+			return HookResult.Continue;
 		}
-		else
+		CCSPlayerController? attacker = PlayerResolver.FromEntity(info.Attacker?.Value);
+		if (attacker == null || !attacker.IsValid || attacker == victim || attacker.TeamNum == victim.TeamNum)
 		{
-			CHandle<CBasePlayerController> controller = ((CBasePlayerPawn)obj).Controller;
-			if (controller == null)
+			return HookResult.Continue;
+		}
+		ThornsConfig cfg = _config.Dices.Thorns;
+		float now = Server.CurrentTime;
+		bool active = _activeUntil.TryGetValue(victim, out float activeUntil) && now < activeUntil;
+		float percent = Math.Clamp(active ? cfg.ActivePercent : cfg.PassivePercent, 0f, 1f);
+		int reflect = Math.Min(Math.Max(1, cfg.MaxReflect), (int)MathF.Round(info.Damage * percent));
+		if (reflect <= 0)
+		{
+			return HookResult.Continue;
+		}
+		CBaseEntity capturedAttacker = info.Attacker.Value;
+		Server.NextFrame(() =>
+		{
+			if (capturedAttacker == null || !capturedAttacker.IsValid)
 			{
-				obj2 = null;
+				return;
 			}
-			else
+			CCSPlayerController? target = PlayerResolver.FromEntity(capturedAttacker);
+			if (target == null || !target.IsValid || target.TeamNum == victim.TeamNum)
 			{
-				CBasePlayerController value = controller.Value;
-				obj2 = ((value != null) ? ((NativeObject)value).As<CCSPlayerController>() : null);
+				return;
 			}
-		}
-		CCSPlayerController victim = (CCSPlayerController)obj2;
-		if ((CEntityInstance)(object)victim == (CEntityInstance)null || !((CEntityInstance)victim).IsValid || !_reflectDamage.TryGetValue(victim, out var _))
-		{
-			return (HookResult)0;
-		}
-		if (((CEntityInstance)info.Attacker.Value).Index == ((CEntityInstance)entity).Index)
-		{
-			return (HookResult)0;
-		}
-		int reflectedDmg = (int)info.Damage;
-		// ★ CTakeDamageInfo 只在钩子期间有效：下一帧再读 info.Attacker 是悬垂原生读（可能原生崩），
-		//   先把攻击者实体缓存下来。
-		CBaseEntity capturedAttackerEntity = info.Attacker.Value;
-		Server.NextFrame((Action)delegate
-		{
-			CBaseEntity value3 = capturedAttackerEntity;
-			CCSPlayerPawn val = ((value3 != null) ? ((NativeObject)value3).As<CCSPlayerPawn>() : null);
-			if (!((CEntityInstance)(object)val == (CEntityInstance)null) && ((CEntityInstance)val).IsValid && ((CBaseEntity)val).LifeState == 0)
-			{
-				DiceDamage.Apply(((CBaseEntity)val), reflectedDmg);
-				CHandle<CBasePlayerController> controller2 = ((CBasePlayerPawn)val).Controller;
-				object obj3;
-				if (controller2 == null)
-				{
-					obj3 = null;
-				}
-				else
-				{
-					CBasePlayerController value4 = controller2.Value;
-					obj3 = ((value4 != null) ? ((NativeObject)value4).As<CCSPlayerController>() : null);
-				}
-				CCSPlayerController val2 = (CCSPlayerController)obj3;
-				if (val2 != null)
-				{
-					val2.PrintToCenterAlert($"\ud83e\ude9e 魔镜反弹 -{reflectedDmg}!");
-				}
-				CCSPlayerController obj4 = victim;
-				if (obj4 != null)
-				{
-					obj4.PrintToCenterAlert($"\ud83e\ude9e 反弹 {reflectedDmg} 伤害!");
-				}
-			}
+			DiceDamage.Apply(capturedAttacker, reflect);
+			target.PrintToCenterAlert($"🪞 荆棘反伤 -{reflect}");
+			victim.PrintToCenterAlert($"🪞 反弹 {reflect} 伤害");
 		});
-		return (HookResult)0;
+		return HookResult.Continue;
+	}
+
+	public void OnPlayerButtonsChanged(CCSPlayerController player, PlayerButtons pressed, PlayerButtons released)
+	{
+		if (player == null || !player.IsValid || (pressed & PlayerButtons.Use) == 0 || !HasPlayer(player.SteamID))
+		{
+			return;
+		}
+		ThornsConfig cfg = _config.Dices.Thorns;
+		float now = Server.CurrentTime;
+		if (_cooldownUntil.TryGetValue(player, out float cooldown) && now < cooldown)
+		{
+			player.PrintToCenterAlert($"🪞 荆棘领域冷却中：{Math.Ceiling(cooldown - now):0}s");
+			return;
+		}
+		_activeUntil[player] = now + Math.Max(1f, cfg.ActiveSeconds);
+		_cooldownUntil[player] = _activeUntil[player] + Math.Max(1f, cfg.Cooldown);
+		player.PrintToCenterAlert($"🪞 荆棘领域开启 {cfg.ActiveSeconds:0}s：反弹 {cfg.ActivePercent * 100f:0}% 原始伤害");
+	}
+
+	public void OnTick()
+	{
+		if (_players.Count == 0)
+		{
+			return;
+		}
+		float now = Server.CurrentTime;
+		foreach (CCSPlayerController player in _players.ToList())
+		{
+			if (_activeUntil.TryGetValue(player, out float until) && until > 0f && now >= until)
+			{
+				_activeUntil[player] = 0f;
+				player.PrintToCenterAlert("🪞 荆棘领域结束");
+			}
+		}
 	}
 }

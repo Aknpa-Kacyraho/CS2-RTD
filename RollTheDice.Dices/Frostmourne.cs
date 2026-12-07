@@ -1,39 +1,30 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.InteropServices;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
-using CounterStrikeSharp.API.Modules.Utils;
 using Microsoft.Extensions.Localization;
+using RollTheDice.Configs;
 using RollTheDice.Enums;
 using RollTheDice.Utils;
 
 namespace RollTheDice.Dices;
 
+/// <summary>
+/// 霜之哀伤 Frostmourne：持刀击杀叠层，每层提供持刀减伤与缓慢回血；死亡清空。
+/// 从固定 60% 减伤 + 每秒回血改成需要击杀维持的成长。
+/// </summary>
 public class Frostmourne : DiceBlueprint
 {
-	private bool _comboActive;
+	private readonly Dictionary<ulong, int> _stacks = new Dictionary<ulong, int>();
 
-	private readonly Dictionary<CCSPlayerController, float> _lastHealTime = new Dictionary<CCSPlayerController, float>();
+	private readonly Dictionary<ulong, float> _lastHeal = new Dictionary<ulong, float>();
 
 	public override string ClassName => "Frostmourne";
 
-	public override List<string> Listeners
-	{
-		get
-		{
-			int num = 2;
-			List<string> list = new List<string>(num);
-			CollectionsMarshal.SetCount(list, num);
-			Span<string> span = CollectionsMarshal.AsSpan(list);
-			int num2 = 0;
-			span[num2] = "OnTick";
-			num2++;
-			span[num2] = "OnPlayerTakeDamagePre";
-			return list;
-		}
-	}
+	public override List<string> Listeners => new List<string> { "OnTick", "OnPlayerTakeDamagePre" };
+
+	public override List<string> Events => new List<string> { "EventPlayerDeath" };
 
 	public Frostmourne(PluginConfig GlobalConfig, MapConfig Config, IStringLocalizer Localizer)
 		: base(GlobalConfig, Config, Localizer)
@@ -43,23 +34,23 @@ public class Frostmourne : DiceBlueprint
 
 	public override void Add(CCSPlayerController player)
 	{
-		if ((CEntityInstance)(object)player == (CEntityInstance)null || !((CEntityInstance)player).IsValid || (CEntityInstance)(object)player.PlayerPawn?.Value == (CEntityInstance)null || !((CEntityInstance)player.PlayerPawn.Value).IsValid)
+		if (player == null || !player.IsValid || player.PlayerPawn?.Value == null || !player.PlayerPawn.Value.IsValid)
 		{
 			return;
 		}
 		_players.Add(player);
-		_lastHealTime[player] = 0f;
-		_comboActive = DiceSynergy.HasPartner(player, "DeathKnight");
-		if (_comboActive)
+		_stacks[player.SteamID] = 0;
+		_lastHeal[player.SteamID] = 0f;
+		if (DiceSynergy.HasPartner(player, "DeathKnight"))
 		{
-			RollTheDice instance = RollTheDice.Instance;
+			RollTheDice? instance = RollTheDice.Instance;
 			if (instance != null && instance.HasDiceActive(player, "DeathKnight"))
 			{
 				DiceSynergy.AnnounceCombo(player, "死亡骑士完全体", "死亡骑士+霜之哀伤合成为死亡骑士完全体！");
 				CCSPlayerController captured = player;
-				Server.NextFrame((Action)delegate
+				Server.NextFrame(() =>
 				{
-					if (instance != null && ((CEntityInstance)captured).IsValid)
+					if (instance != null && captured.IsValid)
 					{
 						instance.RemoveDiceFromPlayer(captured, "DeathKnight");
 						instance.RemoveDiceFromPlayer(captured, "Frostmourne");
@@ -68,30 +59,32 @@ public class Frostmourne : DiceBlueprint
 				});
 				return;
 			}
-			DiceSynergy.AnnounceCombo(player, "死亡骑士完全体", "团队联动！死亡骑士与霜之哀伤共鸣！");
+			DiceSynergy.AnnounceCombo(player, "死亡骑士完全体", "队伍中有死亡骑士，霜之哀伤共享成长");
 		}
-		NotifyPlayers(player, ClassName, new Dictionary<string, string> { 
+		NotifyPlayers(player, ClassName, new Dictionary<string, string>
 		{
-			"playerName",
-			((CBasePlayerController)player).PlayerName
-		} });
+			{
+				"playerName",
+				((CBasePlayerController)player).PlayerName
+			}
+		});
 	}
 
 	public override void Remove(CCSPlayerController player, DiceRemoveReason reason = DiceRemoveReason.GameLogic)
 	{
-		DamageReductionManager.Unregister(player, "Frostmourne");
+		if (player != null)
+		{
+			_stacks.Remove(player.SteamID);
+			_lastHeal.Remove(player.SteamID);
+		}
 		_players.Remove(player);
-		_lastHealTime.Remove(player);
 	}
 
 	public override void Reset()
 	{
-		foreach (CCSPlayerController item in _players.ToList())
-		{
-			DamageReductionManager.Unregister(item, "Frostmourne");
-		}
+		_stacks.Clear();
+		_lastHeal.Clear();
 		_players.Clear();
-		_lastHealTime.Clear();
 	}
 
 	public override void Destroy()
@@ -99,90 +92,56 @@ public class Frostmourne : DiceBlueprint
 		Reset();
 	}
 
+	public HookResult EventPlayerDeath(EventPlayerDeath @event, GameEventInfo info)
+	{
+		CCSPlayerController? attacker = @event.Attacker;
+		CCSPlayerController? victim = @event.Userid;
+		if (victim != null && victim.IsValid && _players.Contains(victim))
+		{
+			_stacks[victim.SteamID] = 0;
+			victim.PrintToCenterAlert("❄ 霜之哀伤层数已清空");
+		}
+		if (attacker == null || !attacker.IsValid || victim == null || !victim.IsValid ||
+			attacker == victim || !_players.Contains(attacker) || attacker.TeamNum == victim.TeamNum)
+		{
+			return HookResult.Continue;
+		}
+		string? weapon = @event.Weapon;
+		if (weapon == null || !weapon.ToLowerInvariant().Contains("knife"))
+		{
+			return HookResult.Continue;
+		}
+		int max = Math.Max(1, _config.Dices.Frostmourne.MaxStacks);
+		int stacks = _stacks.TryGetValue(attacker.SteamID, out int s) ? s : 0;
+		stacks = Math.Min(max, stacks + 1);
+		_stacks[attacker.SteamID] = stacks;
+		attacker.PrintToCenterAlert($"❄ 霜之哀伤 {stacks}/{max} 层");
+		return HookResult.Continue;
+	}
+
 	public HookResult OnPlayerTakeDamagePre(CBaseEntity entity, CTakeDamageInfo info)
 	{
-		// ★ 伤害目标可能是任意实体（道具/世界/炸弹）：非玩家直接放行，
-		//   避免把非 pawn 实体当 CCSPlayerPawn 读 schema（越界读 → 错实体甚至原生崩）。
-		if (PlayerResolver.FromEntity(entity) == null)
+		if (_players.Count == 0 || info == null || info.Damage <= 0f)
 		{
-			return (HookResult)0;
+			return HookResult.Continue;
 		}
-		//IL_0054: Unknown result type (might be due to invalid IL or missing references)
-		//IL_00fb: Unknown result type (might be due to invalid IL or missing references)
-		//IL_00f7: Unknown result type (might be due to invalid IL or missing references)
-		//IL_00f2: Unknown result type (might be due to invalid IL or missing references)
-		CCSPlayerPawn obj = ((NativeObject)entity).As<CCSPlayerPawn>();
-		object obj2;
-		if (obj == null)
+		CCSPlayerController? victim = PlayerResolver.FromEntity(entity);
+		if (victim == null || !victim.IsValid || !_players.Contains(victim))
 		{
-			obj2 = null;
+			return HookResult.Continue;
 		}
-		else
+		if (!IsKnifeOut(victim))
 		{
-			CHandle<CBasePlayerController> controller = ((CBasePlayerPawn)obj).Controller;
-			if (controller == null)
-			{
-				obj2 = null;
-			}
-			else
-			{
-				CBasePlayerController value = controller.Value;
-				obj2 = ((value != null) ? ((NativeObject)value).As<CCSPlayerController>() : null);
-			}
+			return HookResult.Continue;
 		}
-		CCSPlayerController val = (CCSPlayerController)obj2;
-		if ((CEntityInstance)(object)val == (CEntityInstance)null || !((CEntityInstance)val).IsValid || !_players.Contains(val))
+		int stacks = _stacks.TryGetValue(victim.SteamID, out int s) ? s : 0;
+		if (stacks <= 0)
 		{
-			return (HookResult)0;
+			return HookResult.Continue;
 		}
-		bool flag = false;
-		CHandle<CCSPlayerPawn> playerPawn = val.PlayerPawn;
-		object obj3;
-		if (playerPawn == null)
-		{
-			obj3 = null;
-		}
-		else
-		{
-			CCSPlayerPawn value2 = playerPawn.Value;
-			if (value2 == null)
-			{
-				obj3 = null;
-			}
-			else
-			{
-				CPlayer_WeaponServices weaponServices = ((CBasePlayerPawn)value2).WeaponServices;
-				if (weaponServices == null)
-				{
-					obj3 = null;
-				}
-				else
-				{
-					CHandle<CBasePlayerWeapon> activeWeapon = weaponServices.ActiveWeapon;
-					if (activeWeapon == null)
-					{
-						obj3 = null;
-					}
-					else
-					{
-						CBasePlayerWeapon value3 = activeWeapon.Value;
-						obj3 = ((value3 != null) ? ((CEntityInstance)value3).DesignerName : null);
-					}
-				}
-			}
-		}
-		string text = (string)obj3;
-		if (text != null && text.Contains("knife"))
-		{
-			flag = true;
-		}
-		if (flag)
-		{
-			float knifeDamageReduction = _config.Dices.Frostmourne.KnifeDamageReduction;
-			info.Damage = (int)(info.Damage * (1f - knifeDamageReduction));
-			return (HookResult)1;
-		}
-		return (HookResult)0;
+		float reduction = Math.Clamp(stacks * Math.Max(0f, _config.Dices.Frostmourne.DamageReductionPerStack), 0f, 0.5f);
+		info.Damage *= 1f - reduction;
+		return HookResult.Changed;
 	}
 
 	public void OnTick()
@@ -191,45 +150,44 @@ public class Frostmourne : DiceBlueprint
 		{
 			return;
 		}
-		float num = Server.CurrentTime;
-		foreach (CCSPlayerController item in _players.ToList())
+		float now = Server.CurrentTime;
+		foreach (CCSPlayerController player in _players.ToList())
 		{
-			if ((CEntityInstance)(object)item == (CEntityInstance)null || !((CEntityInstance)item).IsValid || (CEntityInstance)(object)item.PlayerPawn?.Value == (CEntityInstance)null || !((CEntityInstance)item.PlayerPawn.Value).IsValid || ((CBaseEntity)item.PlayerPawn.Value).LifeState != 0)
+			CCSPlayerPawn? pawn = player?.PlayerPawn?.Value;
+			if (player == null || !player.IsValid || pawn == null || !pawn.IsValid || pawn.LifeState != 0)
 			{
 				continue;
 			}
-			bool flag = false;
-			CPlayer_WeaponServices weaponServices = ((CBasePlayerPawn)item.PlayerPawn.Value).WeaponServices;
-			object obj;
-			if (weaponServices == null)
+			if (!IsKnifeOut(player))
 			{
-				obj = null;
+				continue;
 			}
-			else
+			int stacks = _stacks.TryGetValue(player.SteamID, out int s) ? s : 0;
+			if (stacks <= 0)
 			{
-				CHandle<CBasePlayerWeapon> activeWeapon = weaponServices.ActiveWeapon;
-				if (activeWeapon == null)
-				{
-					obj = null;
-				}
-				else
-				{
-					CBasePlayerWeapon value = activeWeapon.Value;
-					obj = ((value != null) ? ((CEntityInstance)value).DesignerName : null);
-				}
+				continue;
 			}
-			string text = (string)obj;
-			if (text != null && text.Contains("knife"))
+			float last = _lastHeal.TryGetValue(player.SteamID, out float l) ? l : 0f;
+			if (now - last < 2f)
 			{
-				flag = true;
+				continue;
 			}
-			if (flag && _lastHealTime.TryGetValue(item, out var value2) && num - value2 >= 1f)
-			{
-				_lastHealTime[item] = num;
-				CCSPlayerPawn value3 = item.PlayerPawn.Value;
-				((CBaseEntity)value3).Health = Math.Min(((CBaseEntity)value3).Health + _config.Dices.Frostmourne.HealPerSec, ((CBaseEntity)value3).MaxHealth);
-				Utilities.SetStateChanged((CBaseEntity)(object)value3, "CBaseEntity", "m_iHealth", 0);
-			}
+			_lastHeal[player.SteamID] = now;
+			int heal = Math.Max(1, _config.Dices.Frostmourne.HealPer2s) * stacks;
+			CCSPlayerPawn value = pawn;
+			((CBaseEntity)value).Health = Math.Min(((CBaseEntity)value).Health + heal, ((CBaseEntity)value).MaxHealth);
+			Utilities.SetStateChanged((CBaseEntity)value, "CBaseEntity", "m_iHealth", 0);
 		}
+	}
+
+	private static bool IsKnifeOut(CCSPlayerController player)
+	{
+		CBasePlayerWeapon? weapon = player?.PlayerPawn?.Value?.WeaponServices?.ActiveWeapon?.Value;
+		if (weapon == null || !weapon.IsValid)
+		{
+			return false;
+		}
+		string? name = weapon.DesignerName;
+		return name != null && name.ToLowerInvariant().Contains("knife");
 	}
 }
