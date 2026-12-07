@@ -131,8 +131,7 @@ public class HotPotato : DiceBlueprint
 					continue;
 				}
 				CCSPlayerPawn value2 = item.PlayerPawn.Value;
-				((CBaseEntity)value2).Health -= damage;
-				Utilities.SetStateChanged((CBaseEntity)(object)value2, "CBaseEntity", "m_iHealth", 0);
+				DiceDamage.Apply(((CBaseEntity)value2), damage);
 				item.PrintToCenterAlert("\ud83d\udd25 C4烫手！-" + damage + "HP");
 				if (((CBaseEntity)value2).Health > 0)
 				{
@@ -173,8 +172,7 @@ public class HotPotato : DiceBlueprint
 			{
 				continue;
 			}
-			((CBaseEntity)value3).Health -= damage;
-			Utilities.SetStateChanged((CBaseEntity)(object)value3, "CBaseEntity", "m_iHealth", 0);
+			DiceDamage.Apply(((CBaseEntity)value3), damage);
 			if (((CBaseEntity)value3).Health > 0)
 			{
 				continue;

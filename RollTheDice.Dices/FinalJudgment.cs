@@ -387,8 +387,7 @@ public class FinalJudgment : DiceBlueprint
 			{
 				continue;
 			}
-			((CBaseEntity)vp).Health -= dmg;
-			Utilities.SetStateChanged((CBaseEntity)vp, "CBaseEntity", "m_iHealth", 0);
+			DiceDamage.Apply(((CBaseEntity)vp), dmg);
 			if (((CBaseEntity)vp).Health <= 0)
 			{
 				Kill(vp);
@@ -440,8 +439,7 @@ public class FinalJudgment : DiceBlueprint
 				{
 					continue;
 				}
-				((CBaseEntity)vp).Health -= damage;
-				Utilities.SetStateChanged((CBaseEntity)vp, "CBaseEntity", "m_iHealth", 0);
+				DiceDamage.Apply(((CBaseEntity)vp), damage);
 				if (((CBaseEntity)vp).Health <= 0)
 				{
 					Kill(vp);

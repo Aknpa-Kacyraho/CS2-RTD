@@ -126,8 +126,7 @@ public class ReverseCausality : DiceBlueprint
 		if (!((CEntityInstance)(object)((val == null) ? null : val.PlayerPawn?.Value) == (CEntityInstance)null) && ((CEntityInstance)val.PlayerPawn.Value).IsValid)
 		{
 			CCSPlayerPawn value2 = val.PlayerPawn.Value;
-			((CBaseEntity)value2).Health -= num;
-			Utilities.SetStateChanged((CBaseEntity)(object)value2, "CBaseEntity", "m_iHealth", 0);
+			DiceDamage.Apply(((CBaseEntity)value2), num);
 			val.PrintToCenterAlert($"⏳ 因果结算！-{num}HP！");
 			if (((CBaseEntity)value2).Health <= 0 && !val.IsBot)
 			{
@@ -257,8 +256,7 @@ public class ReverseCausality : DiceBlueprint
 			}
 			if (num2 > 0)
 			{
-				((CBaseEntity)value2).Health -= num2;
-				Utilities.SetStateChanged((CBaseEntity)(object)value2, "CBaseEntity", "m_iHealth", 0);
+				DiceDamage.Apply(((CBaseEntity)value2), num2);
 				val2.PrintToCenterAlert($"⏳ 因果倒置！-{num2}HP！");
 				if (((CBaseEntity)value2).Health <= 0 && !val2.IsBot)
 				{

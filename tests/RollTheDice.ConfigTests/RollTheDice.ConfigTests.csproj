@@ -13,6 +13,8 @@
     <Compile Include="..\..\RollTheDice\DicesConfig.cs" Link="DicesConfig.cs" />
     <Compile Include="..\..\RollTheDice\MapConfig.cs" Link="MapConfig.cs" />
     <Compile Include="..\..\RollTheDice\MapConfigMerger.cs" Link="MapConfigMerger.cs" />
+    <Compile Include="..\..\RollTheDice\PlayerConfig.cs" Link="PlayerConfig.cs" />
+    <Compile Include="..\..\RollTheDice\CardChoiceConfig.cs" Link="CardChoiceConfig.cs" />
     <Compile Include="..\..\RollTheDice.Configs\*.cs" LinkBase="Configs" />
   </ItemGroup>
 </Project>

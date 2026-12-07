@@ -251,8 +251,7 @@ public class Gargoyle : DiceBlueprint
 			if ((CEntityInstance)(object)val2 != (CEntityInstance)null && ((CEntityInstance)val2).IsValid && (CEntityInstance)(object)val2 != (CEntityInstance)(object)val && (CEntityInstance)(object)val2.PlayerPawn?.Value != (CEntityInstance)null && ((CEntityInstance)val2.PlayerPawn.Value).IsValid && ((CBaseEntity)val2.PlayerPawn.Value).LifeState == 0)
 			{
 				CCSPlayerPawn value5 = val2.PlayerPawn.Value;
-				((CBaseEntity)value5).Health -= 10;
-				Utilities.SetStateChanged((CBaseEntity)(object)value5, "CBaseEntity", "m_iHealth", 0);
+				DiceDamage.Apply(((CBaseEntity)value5), 10);
 				if (((CBaseEntity)value5).Health <= 0)
 				{
 					if (!val2.IsBot && !((CBasePlayerController)val2).IsHLTV)

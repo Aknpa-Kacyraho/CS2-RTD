@@ -18,6 +18,9 @@ public class Skyline : DiceBlueprint
 
 	public override string ClassName => "Skyline";
 
+	/// <summary>Combo flights may belong to a teammate who is not a Skyline holder.</summary>
+	public override bool NeedsBackgroundTick => _flightEndTime.Count > 0;
+
 	public override List<string> Listeners
 	{
 		get
@@ -77,7 +80,8 @@ public class Skyline : DiceBlueprint
 
 	public override void Reset()
 	{
-		foreach (CCSPlayerController item in _players.ToList())
+		// End combo flights too: they may belong to a teammate who is not in _players.
+		foreach (CCSPlayerController item in _flightEndTime.Keys.ToList())
 		{
 			EndFlight(item);
 		}
@@ -125,6 +129,38 @@ public class Skyline : DiceBlueprint
 				player.PrintToCenterAlert("✈ 制空权！飞行期间零后坐零扩散！");
 			}
 		}
+	}
+
+	/// <summary>
+	/// Afterimage+Skyline「时空漫游」：允许回溯者获得一次短飞行，不要求其本人持有 Skyline。
+	/// 冷却仍记在 Skyline 的 cooldown 上，避免 combo 被无限触发。
+	/// </summary>
+	public bool StartComboFlight(CCSPlayerController player, float duration)
+	{
+		if (player == null || !player.IsValid)
+		{
+			return false;
+		}
+		CCSPlayerPawn? pawn = player.PlayerPawn?.Value;
+		if (pawn == null || !pawn.IsValid || ((CBaseEntity)pawn).LifeState != 0)
+		{
+			return false;
+		}
+		float now = Server.CurrentTime;
+		if (_flightEndTime.TryGetValue(player, out float existing) && now < existing)
+		{
+			return false;
+		}
+		float flightDuration = Math.Max(0.5f, duration);
+		MoveLockManager.Lock(player, "Skyline", MoveType_t.MOVETYPE_NOCLIP);
+		_flightEndTime[player] = now + flightDuration;
+		_cooldowns[player] = now + _config.Dices.Skyline.Cooldown;
+		player.PrintToCenterAlert($"✈ 时空漫游！{flightDuration:F0}秒飞行！");
+		if (DiceSynergy.HasPartner(player, "NoRecoil"))
+		{
+			NoRecoil.ApplyNoRecoil(player);
+		}
+		return true;
 	}
 
 	public void OnTick()

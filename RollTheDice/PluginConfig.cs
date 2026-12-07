@@ -19,6 +19,9 @@ public class PluginConfig : BasePluginConfig
 	[JsonPropertyName("trigger")]
 	public TriggerConfig DiceTrigger { get; set; } = new TriggerConfig();
 
+	[JsonPropertyName("card_choice")]
+	public CardChoiceConfig CardChoice { get; set; } = new CardChoiceConfig();
+
 	[JsonPropertyName("cooldown_rounds")]
 	public int CooldownRounds { get; set; } = 0;
 
@@ -39,6 +42,9 @@ public class PluginConfig : BasePluginConfig
 
 	[JsonPropertyName("dices")]
 	public DicesConfig Dices { get; set; } = new DicesConfig();
+
+	[JsonPropertyName("registry")]
+	public RegistryConfig Registry { get; set; } = new RegistryConfig();
 
 	[JsonPropertyName("cheat_guard")]
 	public CheatGuardConfig CheatGuard { get; set; } = new CheatGuardConfig();

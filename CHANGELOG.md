@@ -1,5 +1,37 @@
 # Changelog
 
+## 1.5.0 — 2026-12-07
+
+### Added
+
+- **可点击三选一卡片**：`ui_mode=panorama` 时用 PanoramaManager 驱动 `custom_hud_layout`，玩家用鼠标点击选择；客户端 UI 由工坊 addon `3849987613` 提供，服务器依赖 `PanoramaManager.dll`（MIT 0.4.5）。
+- **能力验证分流**：点击卡片是客户端加载 UI 的唯一可靠证据。已验证玩家默认三选一；未验证玩家只尝试一次，超时/未点击后改为随机发放；`!rtd card on/off/test` 可重新开启、关闭或测试。
+- 新 dice：`CounterBeat`（反击窗口）、`EchoMark`（残响标记）。
+- 新 combo：`Afterimage + Skyline` = 时空漫游。
+- `!rtd combo`：查看当前激活的组合技。
+
+### Changed
+
+- `GunHealer`、`Regeneration`、`IncreaseSpeed`、`Berserker`、`Wolf`、`Giant`、`Pope` 重做为主动技/可交互效果。
+- 三选一默认 `ui_mode=panorama`；未验证玩家不再弹数字键菜单，直接随机发放。
+- `CardChoice` 同档三选一、排除已持有、每回合一次重抽、`pity_epic=8` / `pity_legendary=30`。
+
+### Fixed
+
+- **Phoenix 免死**：新增 `DiceDamage` 统一入口，32 个 dice 的 37 处直扣血不再绕过免死；`HandlesWorldDamage` 让摔落/世界伤害也触发；冷却改为每回合一次。
+- **HighGravity 摔落免疫**：world damage 钩子不再被 `DiceBlueprint` 过滤。
+- `EchoMark` 计时器竞争、`CardChoice` 重抽扣次数/提示矛盾、`Registry strict` 池恢复、`CounterBeat` 减伤残留。
+
+### Dependencies
+
+- 新增 `PanoramaManager 0.4.5`（MIT）；`PanoramaManager.dll` 必须与插件 DLL 同目录。
+- 客户端 UI addon：工坊 `3849987613`（Public）；dedicated 可用 MAM `mm_client_extra_addons`，listen server 需订阅或本地布局。
+
+### Tests
+
+- Registry 79/79（173 dice / 69 combos）；Config 43/43；构建 0 warning / 0 error。
+- 可点击卡片的显示与点击已在本机 listen server 验证；MAM 下发与多人隔离待真人验证。
+
 ## 1.4.20 — 2026-11-27
 
 ### Fixed

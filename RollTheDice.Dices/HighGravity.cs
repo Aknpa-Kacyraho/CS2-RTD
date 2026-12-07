@@ -26,6 +26,9 @@ public class HighGravity : DiceBlueprint
 
 	public override string ClassName => "HighGravity";
 
+	/// <summary>Fall damage has a world/non-player attacker; keep the fall-immunity hook.</summary>
+	public override bool HandlesWorldDamage => true;
+
 	public override List<string> Listeners => new List<string> { "OnTick", "OnPlayerTakeDamagePre" };
 
 	public HighGravity(PluginConfig GlobalConfig, MapConfig Config, IStringLocalizer Localizer)
@@ -172,8 +175,7 @@ public class HighGravity : DiceBlueprint
 				continue;
 			}
 			CBaseEntity enemyEntity = enemyPawn;
-			enemyEntity.Health -= cfg.ShockDamage;
-			Utilities.SetStateChanged(enemyEntity, "CBaseEntity", "m_iHealth", 0);
+			DiceDamage.Apply(enemyEntity, cfg.ShockDamage);
 			if (enemyEntity.Health <= 0)
 			{
 				try

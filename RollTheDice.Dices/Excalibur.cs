@@ -457,8 +457,7 @@ public class Excalibur : DiceBlueprint
 			}
 			int damage = friendly ? Math.Max((int)MathF.Round(baseDamage * friendlyScale), 1) : baseDamage;
 			hit.Add(victim.SteamID);
-			((CBaseEntity)vp).Health -= damage;
-			Utilities.SetStateChanged((CBaseEntity)vp, "CBaseEntity", "m_iHealth", 0);
+			DiceDamage.Apply(((CBaseEntity)vp), damage);
 			if (knockback > 0f)
 			{
 				try

@@ -6,6 +6,7 @@ using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Utils;
 using Microsoft.Extensions.Localization;
+using RollTheDice.Configs;
 using RollTheDice.Enums;
 using RollTheDice.Utils;
 
@@ -17,21 +18,11 @@ public class Wolf : DiceBlueprint
 
 	private readonly HashSet<ulong> _bonusGranted = new HashSet<ulong>();
 
+	private readonly Dictionary<ulong, float> _howlCooldown = new Dictionary<ulong, float>();
+
 	public override string ClassName => "Wolf";
 
-	public override List<string> Listeners
-	{
-		get
-		{
-			int num = 1;
-			List<string> list = new List<string>(num);
-			CollectionsMarshal.SetCount(list, num);
-			Span<string> span = CollectionsMarshal.AsSpan(list);
-			int num2 = 0;
-			span[num2] = "OnTick";
-			return list;
-		}
-	}
+	public override List<string> Listeners => new List<string> { "OnTick", "OnPlayerButtonsChanged" };
 
 	public Wolf(PluginConfig GlobalConfig, MapConfig Config, IStringLocalizer Localizer)
 		: base(GlobalConfig, Config, Localizer)
@@ -49,6 +40,7 @@ public class Wolf : DiceBlueprint
 				_roundStartTime = Server.CurrentTime;
 			}
 			_bonusGranted.Remove(((CBasePlayerController)player).SteamID);
+			_howlCooldown[((CBasePlayerController)player).SteamID] = 0f;
 			NotifyPlayers(player, ClassName, new Dictionary<string, string> { 
 			{
 				"playerName",
@@ -65,7 +57,13 @@ public class Wolf : DiceBlueprint
 	{
 		_players.Remove(player);
 		DamageBonusManager.Unregister(player, "Wolf");
+		DamageBonusManager.Unregister(player, "WolfHowl");
 		SpeedBonusManager.Unregister(player, "Wolf");
+		SpeedBonusManager.Unregister(player, "WolfHowl");
+		if (player != null)
+		{
+			_howlCooldown.Remove(player.SteamID);
+		}
 	}
 
 	public override void Reset()
@@ -73,11 +71,14 @@ public class Wolf : DiceBlueprint
 		foreach (CCSPlayerController item in _players.ToList())
 		{
 			DamageBonusManager.Unregister(item, "Wolf");
+			DamageBonusManager.Unregister(item, "WolfHowl");
 			SpeedBonusManager.Unregister(item, "Wolf");
+			SpeedBonusManager.Unregister(item, "WolfHowl");
 		}
 		_players.Clear();
 		_roundStartTime = 0f;
 		_bonusGranted.Clear();
+		_howlCooldown.Clear();
 	}
 
 	public override void Destroy()
@@ -105,6 +106,79 @@ public class Wolf : DiceBlueprint
 				Utilities.SetStateChanged((CBaseEntity)(object)item.PlayerPawn.Value, "CCSPlayerPawn", "m_flVelocityModifier", 0);
 			}
 		}
+	}
+
+	public override void OnHolderRemoved(ulong steamId, DiceRemoveReason reason)
+	{
+		DamageBonusManager.UnregisterBySteamId(steamId, "WolfHowl");
+		SpeedBonusManager.UnregisterBySteamId(steamId, "WolfHowl");
+		_howlCooldown.Remove(steamId);
+	}
+
+	public void OnPlayerButtonsChanged(CCSPlayerController player, PlayerButtons pressed, PlayerButtons released)
+	{
+		if (player == null || !player.IsValid || (pressed & PlayerButtons.Use) == 0 || !HasPlayer(player.SteamID))
+		{
+			return;
+		}
+		WolfConfig cfg = _config.Dices.Wolf;
+		float now = Server.CurrentTime;
+		if (_howlCooldown.TryGetValue(player.SteamID, out float cooldown) && now < cooldown)
+		{
+			player.PrintToCenterAlert(_localizer["dice_Wolf_howl_cooldown"].Value
+				.Replace("{seconds}", Math.Ceiling(cooldown - now).ToString("0")));
+			return;
+		}
+		CCSPlayerPawn? pawn = player.PlayerPawn?.Value;
+		if (pawn == null || !((CEntityInstance)pawn).IsValid || ((CBaseEntity)pawn).LifeState != 0)
+		{
+			return;
+		}
+		Vector? origin = ((CBaseEntity)pawn).AbsOrigin;
+		if (origin == null)
+		{
+			return;
+		}
+		float radius = Math.Max(100f, cfg.HowlRadius);
+		List<CCSPlayerController> pack = new List<CCSPlayerController>();
+		foreach (CCSPlayerController candidate in _players)
+		{
+			if (candidate == null || !candidate.IsValid || candidate.IsBot || candidate.IsHLTV ||
+				((CBaseEntity)candidate).TeamNum != ((CBaseEntity)player).TeamNum)
+			{
+				continue;
+			}
+			CCSPlayerPawn? candidatePawn = candidate.PlayerPawn?.Value;
+			if (candidatePawn == null || !((CEntityInstance)candidatePawn).IsValid ||
+				((CBaseEntity)candidatePawn).LifeState != 0)
+			{
+				continue;
+			}
+			Vector? position = ((CBaseEntity)candidatePawn).AbsOrigin;
+			if (position == null || Vectors.GetDistance(origin, position) > radius)
+			{
+				continue;
+			}
+			pack.Add(candidate);
+		}
+		if (pack.Count < 2)
+		{
+			player.PrintToCenterAlert(_localizer["dice_Wolf_howl_no_pack"].Value);
+			return;
+		}
+		float duration = Math.Max(0.5f, cfg.HowlSeconds);
+		foreach (CCSPlayerController member in pack)
+		{
+			DamageBonusManager.Register(member, "WolfHowl", Math.Max(0.05f, cfg.HowlDamage),
+				durationSeconds: duration);
+			SpeedBonusManager.Register(member, "WolfHowl", Math.Max(0.05f, cfg.HowlSpeed),
+				durationSeconds: duration);
+			member.PrintToCenterAlert(_localizer["dice_Wolf_howl_buff"].Value
+				.Replace("{seconds}", duration.ToString("0")));
+		}
+		_howlCooldown[player.SteamID] = now + Math.Max(1f, cfg.HowlCooldown);
+		player.PrintToCenterAlert(_localizer["dice_Wolf_howl"].Value
+			.Replace("{count}", pack.Count.ToString()));
 	}
 
 	private void ApplyWolfPackBonuses()

@@ -156,8 +156,7 @@ public class ToxicSmoke : DiceBlueprint
 				float distance = Vectors.GetDistance(absOrigin, ((CBaseEntity)val).AbsOrigin);
 				if (distance <= 200f)
 				{
-					((CBaseEntity)value).Health -= damagePerSecond;
-					Utilities.SetStateChanged((CBaseEntity)(object)value, "CBaseEntity", "m_iHealth", 0);
+					DiceDamage.Apply(((CBaseEntity)value), damagePerSecond);
 					if (((CBaseEntity)value).Health <= 0)
 					{
 						if (!player.IsBot && !((CBasePlayerController)player).IsHLTV)

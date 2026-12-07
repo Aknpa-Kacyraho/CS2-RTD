@@ -1,0 +1,5 @@
+{
+    IsPlayable = false
+    IsTemplate = false
+    HideInTools = false
+}

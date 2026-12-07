@@ -131,8 +131,7 @@ public class Thorns : DiceBlueprint
 			CCSPlayerPawn val = ((value3 != null) ? ((NativeObject)value3).As<CCSPlayerPawn>() : null);
 			if (!((CEntityInstance)(object)val == (CEntityInstance)null) && ((CEntityInstance)val).IsValid && ((CBaseEntity)val).LifeState == 0)
 			{
-				((CBaseEntity)val).Health -= reflectedDmg;
-				Utilities.SetStateChanged((CBaseEntity)(object)val, "CBaseEntity", "m_iHealth", 0);
+				DiceDamage.Apply(((CBaseEntity)val), reflectedDmg);
 				CHandle<CBasePlayerController> controller2 = ((CBasePlayerPawn)val).Controller;
 				object obj3;
 				if (controller2 == null)

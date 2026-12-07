@@ -7,6 +7,7 @@ using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Utils;
 using Microsoft.Extensions.Localization;
 using RollTheDice.Enums;
+using RollTheDice.Utils;
 
 namespace RollTheDice.Dices;
 
@@ -271,8 +272,7 @@ public class Corona : DiceBlueprint
 					_fireTargets.Remove(steamId);
 					continue;
 				}
-				((CBaseEntity)val2).Health -= _config.Dices.Corona.FireDps;
-				Utilities.SetStateChanged((CBaseEntity)(object)val2, "CBaseEntity", "m_iHealth", 0);
+				DiceDamage.Apply(((CBaseEntity)val2), _config.Dices.Corona.FireDps);
 				if (((CBaseEntity)val2).Health > 0)
 				{
 					continue;

@@ -18,6 +18,7 @@ using CounterStrikeSharp.API.Modules.Commands;
 using CounterStrikeSharp.API.Modules.Extensions;
 using CounterStrikeSharp.API.Modules.Timers;
 using CounterStrikeSharp.API.Modules.Utils;
+using PanoramaManager;
 using RollTheDice.Configs;
 using RollTheDice.Dices;
 using RollTheDice.Enums;
@@ -606,6 +607,12 @@ public partial class RollTheDice : BasePlugin, IPluginConfig<PluginConfig>
 			PrintDiceList(player, command, (command.GetArg(2) ?? string.Empty).Trim());
 			return;
 		}
+		if (arg.Equals("combo", StringComparison.OrdinalIgnoreCase) ||
+		    arg.Equals("combos", StringComparison.OrdinalIgnoreCase))
+		{
+			PrintComboStatus(player, command);
+			return;
+		}
 		if (arg.Equals("tab", StringComparison.OrdinalIgnoreCase))
 		{
 			if (!_playerConfigs.TryGetValue(((CBasePlayerController)player).SteamID, out PlayerConfig tabConfig))
@@ -620,8 +627,89 @@ public partial class RollTheDice : BasePlugin, IPluginConfig<PluginConfig>
 			command.ReplyToCommand((string?)((BasePlugin)this).Localizer[tabConfig.ShowDiceInTab ? "command.rtd.tab.on" : "command.rtd.tab.off"]);
 			return;
 		}
+		if (arg.Equals("cardhud", StringComparison.OrdinalIgnoreCase))
+		{
+			HandleCardHudTest(player, command);
+			return;
+		}
+		if (arg.Equals("card", StringComparison.OrdinalIgnoreCase))
+		{
+			if (!CardChoiceEnabled)
+			{
+				command.ReplyToCommand(((BasePlugin)this).Localizer["command.rtd.card.disabled"].Value);
+				return;
+			}
+			if (!_playerConfigs.TryGetValue(((CBasePlayerController)player).SteamID, out PlayerConfig cardConfig))
+			{
+				cardConfig = new PlayerConfig();
+				_playerConfigs.Add(((CBasePlayerController)player).SteamID, cardConfig);
+			}
+			string cardMode = (command.GetArg(2) ?? string.Empty).Trim();
+			if (cardMode.Equals("info", StringComparison.OrdinalIgnoreCase))
+			{
+				PrintCardChoiceDetail(player, (command.GetArg(3) ?? string.Empty).Trim());
+				return;
+			}
+			// 鼠标点不了是 CenterHtml 的硬限制；允许 !rtd card 1/2/3 作为键盘之外的替代输入。
+			if (int.TryParse(cardMode, out int quickPick) && quickPick >= 1 && quickPick <= 9)
+			{
+				if (_cardChoices.TryGetValue(((CBasePlayerController)player).SteamID, out PendingCardChoice? pending) &&
+					!pending.Resolved && quickPick <= pending.Candidates.Count)
+				{
+					ResolveCardChoice(((CBasePlayerController)player).SteamID, quickPick - 1, timedOut: false);
+				}
+				else
+				{
+					int count = pending == null ? 3 : Math.Max(1, pending.Candidates.Count);
+					command.ReplyToCommand(((BasePlugin)this).Localizer["card_choice.info.invalid"].Value
+						.Replace("{count}", count.ToString()));
+				}
+				return;
+			}
+			if (cardMode.Equals("test", StringComparison.OrdinalIgnoreCase) ||
+			    cardMode.Equals("hud", StringComparison.OrdinalIgnoreCase))
+			{
+				HandleCardHudTest(player, command);
+				return;
+			}
+			if (cardMode.Equals("on", StringComparison.OrdinalIgnoreCase))
+			{
+				cardConfig.CardHudEnabled = true;
+				cardConfig.CardHudAttempted = false;
+				// Persist the preference so it survives a reconnect/reload.
+				UpdatePlayerConfig();
+				PluginConfigExtensions.Update<PluginConfig>(Config);
+				command.ReplyToCommand(((BasePlugin)this).Localizer["command.rtd.card.enabled"].Value);
+				return;
+			}
+			if (cardMode.Equals("off", StringComparison.OrdinalIgnoreCase))
+			{
+				cardConfig.CardHudEnabled = false;
+				UpdatePlayerConfig();
+				PluginConfigExtensions.Update<PluginConfig>(Config);
+				command.ReplyToCommand(((BasePlugin)this).Localizer["command.rtd.card.disabled"].Value);
+				return;
+			}
+			if (cardMode.Length == 0 || cardMode.Equals("status", StringComparison.OrdinalIgnoreCase))
+			{
+				string statusKey = !cardConfig.CardHudEnabled
+					? "command.rtd.card.status.off"
+					: (cardConfig.CardHudVerified
+						? "command.rtd.card.status.verified"
+						: "command.rtd.card.status.unverified");
+				command.ReplyToCommand(((BasePlugin)this).Localizer[statusKey].Value);
+				return;
+			}
+			command.ReplyToCommand(((BasePlugin)this).Localizer["command.rtd.help.unknown"].Value.Replace("{arg}", cardMode));
+			return;
+		}
 		if (arg.Equals("auto", StringComparison.OrdinalIgnoreCase))
 		{
+			if (CardChoiceEnabled)
+			{
+				command.ReplyToCommand((string?)((BasePlugin)this).Localizer["command.rtd.auto.cardmode"]);
+				return;
+			}
 			if (!_playerConfigs.TryGetValue(((CBasePlayerController)player).SteamID, out PlayerConfig value))
 			{
 				value = new PlayerConfig();
@@ -644,6 +732,12 @@ public partial class RollTheDice : BasePlugin, IPluginConfig<PluginConfig>
 		if (!Config.AllowRtdDuringWarmup && GameRules.Get("WarmupPeriod") is bool warmup && warmup)
 		{
 			command.ReplyToCommand((string?)((BasePlugin)this).Localizer["command.rollthedice.iswarmup"]);
+			return;
+		}
+		if (CardChoiceEnabled)
+		{
+			// 卡片模式禁用随机抽骰；!rtd 只重开本回合的选择面板。
+			HandleCardChoiceCommand(player, command);
 			return;
 		}
 		if (!_isDuringRound)
@@ -889,6 +983,7 @@ public partial class RollTheDice : BasePlugin, IPluginConfig<PluginConfig>
 		//IL_00d2: Expected O, but got Unknown
 		Instance = this;
 		ReloadConfigFromDisk();
+		Panorama.Init(this);
 		((BasePlugin)this).RegisterEventHandler<EventRoundStart>((GameEventHandler<EventRoundStart>)OnRoundStart, (HookMode)1);
 		((BasePlugin)this).RegisterEventHandler<EventRoundFreezeEnd>((GameEventHandler<EventRoundFreezeEnd>)OnRoundFreezeEnd, (HookMode)1);
 		((BasePlugin)this).RegisterEventHandler<EventRoundEnd>((GameEventHandler<EventRoundEnd>)OnRoundEnd, (HookMode)1);
@@ -927,6 +1022,9 @@ public partial class RollTheDice : BasePlugin, IPluginConfig<PluginConfig>
 		DiceBlueprint.RoundActive = false;
 		StopAutoRollTimer();
 		StopRoundReminder();
+		ClearCardChoices(closeMenus: true);
+		DisposeCardHud();
+		Panorama.Shutdown();
 		_playerNames.StopRefreshTimers();
 		DestroyModules();
 		DeregisterCheatGuard();
@@ -1064,7 +1162,13 @@ public partial class RollTheDice : BasePlugin, IPluginConfig<PluginConfig>
 				}
 			}, TimerFlags.STOP_ON_MAPCHANGE);
 			LogDebug($"{DateTime.Now:HH:mm:ss} OnRoundStart: TriggerEvent={Config.DiceTrigger.TriggerEvent}, Force={Config.DiceTrigger.ForceAllPlayers}, dices={_dices.Count}\n");
-			if (Config.DiceTrigger.TriggerEvent == DiceTriggerEvent.RoundStart)
+			if (CardChoiceEnabled)
+			{
+				// 卡片模式固定 RoundStart 弹三选一，不依赖 trigger.event：
+				// FreezeEnd 是旧随机模式的时机，留给旧路径。
+				StartCardChoiceForRound();
+			}
+			else if (Config.DiceTrigger.TriggerEvent == DiceTriggerEvent.RoundStart)
 			{
 				RollTheDiceOnRoundStart(Config.DiceTrigger.ForceAllPlayers);
 				if (Config.DiceTrigger.RollTheDiceEveryXSeconds > 0)
@@ -1115,6 +1219,12 @@ public partial class RollTheDice : BasePlugin, IPluginConfig<PluginConfig>
 		}
 		if (Config.DiceTrigger.TriggerEvent != DiceTriggerEvent.RoundFreezeEnd)
 		{
+			return (HookResult)0;
+		}
+		if (CardChoiceEnabled)
+		{
+			// 卡片模式固定在 RoundStart 弹出，给玩家整个购买时间做选择；
+			// FreezeEnd 再弹会压缩选择窗口，也会和 RoundStart 的定时器重复。
 			return (HookResult)0;
 		}
 		RollTheDiceOnRoundStart(Config.DiceTrigger.ForceAllPlayers);
@@ -1536,6 +1646,7 @@ public partial class RollTheDice : BasePlugin, IPluginConfig<PluginConfig>
 		DiceBlueprint.RoundActive = false;
 		StopAutoRollTimer();
 		StopRoundReminder();
+		ClearCardChoices(closeMenus: true);
 		// 移除 dice 之前播放"回合结束"特效。
 		DiceEffects.OnRoundEnd();
 		try
@@ -1586,6 +1697,10 @@ public partial class RollTheDice : BasePlugin, IPluginConfig<PluginConfig>
 		}
 		DiceEffects.OnPlayerDeath(userid);
 		DiceEffects.OnPlayerKill(attacker, userid, @event.Headshot);
+		if (userid != null && userid.IsValid)
+		{
+			CancelCardChoice(userid.SteamID);
+		}
 		RemoveDiceForPlayer(userid, DiceRemoveReason.Death);
 		return (HookResult)0;
 	}
@@ -1622,6 +1737,7 @@ public partial class RollTheDice : BasePlugin, IPluginConfig<PluginConfig>
 		if (cleanupSteamId != 0UL)
 		{
 			DiceEffects.OnPlayerLeft(cleanupSteamId);
+			CancelCardChoice(cleanupSteamId);
 			// Drop player-scoped state immediately; waiting for round/map cleanup
 			// lets a reconnect inherit freezes, buffs or invulnerability.
 			Invulnerability.Clear(cleanupSteamId);
@@ -1755,6 +1871,8 @@ public partial class RollTheDice : BasePlugin, IPluginConfig<PluginConfig>
 		DiceBlueprint.RoundActive = false;
 		StopAutoRollTimer();
 		StopRoundReminder();
+		ClearCardChoices(closeMenus: true);
+		DisposeCardHud();
 		_playerNames.StopRefreshTimers();
 		DestroyModules();
 		Effects.ClearAll();
@@ -1930,12 +2048,12 @@ public partial class RollTheDice : BasePlugin, IPluginConfig<PluginConfig>
 
 	private List<DiceBlueprint> GetDrawablePool()
 	{
-		return _drawablePool ??= _dices.Where((DiceBlueprint d) => d.CanBeDrawn).ToList();
+		return _drawablePool ??= _dices.Where(IsDiceDrawable).ToList();
 	}
 
 	private List<DiceBlueprint> GetNormalPool()
 	{
-		return _normalPool ??= _dices.Where((DiceBlueprint d) => d.CanBeDrawn && !d.IsSpecial).ToList();
+		return _normalPool ??= _dices.Where(dice => IsDiceDrawable(dice) && !dice.IsSpecial).ToList();
 	}
 
 	private void PruneInvalidDiceHolders()
@@ -2168,8 +2286,8 @@ public partial class RollTheDice : BasePlugin, IPluginConfig<PluginConfig>
 			_dices,
 			((BasePlugin)this).Localizer,
 			DiceSynergy._combos.Select(combo => combo.ComboName));
-		_drawablePool = _dices.Where(dice => dice.CanBeDrawn).ToList();
-		_normalPool = _dices.Where(dice => dice.CanBeDrawn && !dice.IsSpecial).ToList();
+		_drawablePool = _dices.Where(IsDiceDrawable).ToList();
+		_normalPool = _dices.Where(dice => IsDiceDrawable(dice) && !dice.IsSpecial).ToList();
 		ReloadFxTable();
 		RegisterListeners();
 		RegisterEventHandlers();
@@ -2238,11 +2356,37 @@ public partial class RollTheDice : BasePlugin, IPluginConfig<PluginConfig>
 				((BasePlugin)this).Localizer,
 				DiceSynergy._combos);
 			_diceRegistry.Log(Console.WriteLine);
+			ApplyRegistryStrictMode();
 		}
 		catch (Exception ex)
 		{
 			_diceRegistry = null;
 			LogErr($"{DateTime.Now:HH:mm:ss} DiceRegistry.Build error (non-fatal): {ex.Message}\n");
+		}
+	}
+
+	/// <summary>
+	/// strict 模式下把声明不完整的 dice 从抽取池移除。默认关闭，所以升级本身
+	/// 不会改变任何现有概率；服务器确认日志后再打开。
+	/// </summary>
+	private void ApplyRegistryStrictMode()
+	{
+		if (_dices.Count == 0)
+		{
+			return;
+		}
+		HashSet<string> blocked = Config.Registry?.Strict == true && _diceRegistry != null
+			? new HashSet<string>(_diceRegistry.IncompleteDice, StringComparer.OrdinalIgnoreCase)
+			: new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+		_drawablePool = _dices
+			.Where(dice => IsDiceDrawable(dice) && !blocked.Contains(dice.ClassName))
+			.ToList();
+		_normalPool = _dices
+			.Where(dice => IsDiceDrawable(dice) && !dice.IsSpecial && !blocked.Contains(dice.ClassName))
+			.ToList();
+		if (blocked.Count > 0)
+		{
+			Console.WriteLine($"[RTD] registry strict: removed {blocked.Count} incomplete dice from draw pool: {string.Join(",", blocked)}");
 		}
 	}
 

@@ -157,8 +157,7 @@ public class Cthulhu : DiceBlueprint
 				{
 					continue;
 				}
-				((CBaseEntity)value2).Health -= num5;
-				Utilities.SetStateChanged((CBaseEntity)(object)value2, "CBaseEntity", "m_iHealth", 0);
+				DiceDamage.Apply(((CBaseEntity)value2), num5);
 				if (((CBaseEntity)value2).Health > 0)
 				{
 					continue;

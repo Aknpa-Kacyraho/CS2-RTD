@@ -31,6 +31,13 @@ public class DiceBlueprint(PluginConfig GlobalConfig, MapConfig Config, IStringL
 	/// </summary>
 	public virtual bool NeedsBackgroundTick => false;
 
+	/// <summary>
+	/// True when this dice's damage hook must also see damage whose attacker is not a
+	/// player (world/fall/train). The default filter exists so ordinary dice never
+	/// receive non-player entities; fall-damage immunity is the known exception.
+	/// </summary>
+	public virtual bool HandlesWorldDamage => false;
+
 	// Every timer created by a dice goes through ScopedTimer and is killed on
 	// round end / module destroy. Raw "new Timer" callbacks outlive a reload.
 	private readonly List<Timer> _scopedTimers = new List<Timer>();
@@ -137,7 +144,7 @@ public class DiceBlueprint(PluginConfig GlobalConfig, MapConfig Config, IStringL
 			return HookResult.Continue;
 		}
 		CBaseEntity? attackerEntity = info.Attacker?.Value;
-		if (attackerEntity != null && PlayerResolver.FromEntity(attackerEntity) == null)
+		if (!HandlesWorldDamage && attackerEntity != null && PlayerResolver.FromEntity(attackerEntity) == null)
 		{
 			return HookResult.Continue;
 		}
@@ -175,14 +182,6 @@ public class DiceBlueprint(PluginConfig GlobalConfig, MapConfig Config, IStringL
 	public virtual float SecondRoundProbability => 0f;
 
 	public virtual string? SecondRoundRewardId => null;
-
-	public virtual bool RequiresDrawSimulation => false;
-
-	public virtual List<string> ExcludeFromReroll => new List<string>();
-
-	public virtual string? TeammateBonusDice => null;
-
-	public virtual float TeammateBonusChance => 0f;
 
 	public virtual List<string> Events => new List<string>();
 

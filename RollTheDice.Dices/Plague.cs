@@ -195,8 +195,7 @@ public class Plague : DiceBlueprint
 			select p)
 		{
 			CCSPlayerPawn value = item.PlayerPawn.Value;
-			((CBaseEntity)value).Health -= damagePerSecond;
-			Utilities.SetStateChanged((CBaseEntity)(object)value, "CBaseEntity", "m_iHealth", 0);
+			DiceDamage.Apply(((CBaseEntity)value), damagePerSecond);
 			if (((CBaseEntity)value).Health <= 0)
 			{
 				InfectedPlayers.Remove(((CBasePlayerController)item).SteamID);

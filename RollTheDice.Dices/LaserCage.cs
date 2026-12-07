@@ -264,8 +264,7 @@ public class LaserCage : DiceBlueprint
 						continue;
 					}
 					CCSPlayerPawn value6 = item.PlayerPawn.Value;
-					((CBaseEntity)value6).Health -= num5;
-					Utilities.SetStateChanged((CBaseEntity)(object)value6, "CBaseEntity", "m_iHealth", 0);
+					DiceDamage.Apply(((CBaseEntity)value6), num5);
 					if (((CBaseEntity)value6).Health > 0)
 					{
 						continue;

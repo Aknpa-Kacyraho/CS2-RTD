@@ -82,7 +82,7 @@ public static class DiceSynergy
 
 	static DiceSynergy()
 	{
-		int num = 68;
+		int num = 69;
 		List<(string, string, string)> list = new List<(string, string, string)>(num);
 		CollectionsMarshal.SetCount(list, num);
 		Span<(string, string, string)> span = CollectionsMarshal.AsSpan(list);
@@ -222,6 +222,8 @@ public static class DiceSynergy
 		span[num2] = ("Supernova", "LaserCage", "光轮圣裁");
 		num2++;
 		span[num2] = ("FinalJudgment", "Ragnarok", "末日");
+		num2++;
+		span[num2] = ("Afterimage", "Skyline", "时空漫游");
 		_combos = list;
 	}
 }

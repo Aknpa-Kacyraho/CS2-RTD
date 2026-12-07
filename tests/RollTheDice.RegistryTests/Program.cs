@@ -14,7 +14,7 @@ using RollTheDice.Utils;
 
 internal static class Program
 {
-	private const int ExpectedDiceCount = 171;
+	private const int ExpectedDiceCount = 173;
 
 	private static int _passed;
 	private static int _failed;
@@ -81,6 +81,7 @@ internal static class Program
 		Check("default-enabled count", registry.EnabledCount == ExpectedDiceCount, registry.EnabledCount.ToString());
 		Check("combo count", registry.ComboCount > 0, registry.ComboCount.ToString());
 		Check("no registry errors", registry.ErrorCount == 0, Describe(registry, "error"));
+		Check("no incomplete dice", registry.IncompleteDice.Count == 0, string.Join(",", registry.IncompleteDice));
 		Check("no unknown warnings", registry.WarningCount == KnownDuplicateComboWarnings(registry), Describe(registry, "warning"));
 
 		UiChecks(built, localizer, names);
@@ -310,7 +311,7 @@ internal static class Program
 			return;
 		}
 
-		Check("combo count", combos.Count == 68, combos.Count.ToString());
+		Check("combo count", combos.Count == 69, combos.Count.ToString());
 		Check("combo no self pair", combos.All(combo =>
 			!string.Equals(combo.A, combo.B, StringComparison.OrdinalIgnoreCase)));
 		HashSet<string> pairs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

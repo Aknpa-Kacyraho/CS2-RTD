@@ -28,6 +28,8 @@ internal static class Program
 		JsonNullMeansNotSet();
 		GlobalInstanceIsNotModified();
 		LegacyMergeComparison();
+		PlayerConfigCompatibility();
+		CardChoiceConfigCompatibility();
 
 		Console.WriteLine("--------------------------------");
 		Console.WriteLine($"{_passed} passed, {_failed} failed");
@@ -262,6 +264,44 @@ internal static class Program
 			}
 		}
 		return merged;
+	}
+
+	private static void PlayerConfigCompatibility()
+	{
+		PlayerConfig? legacy = JsonSerializer.Deserialize<PlayerConfig>(
+			"""{"rtd_on_spawn":true,"show_dice_in_tab":false}""");
+		Check("14a legacy player config keeps fields", legacy != null && legacy.RtdOnSpawn && !legacy.ShowDiceInTab);
+		Check("14b legacy player config defaults card auto off", legacy != null && !legacy.CardChoiceAutoOpen);
+
+		PlayerConfig? enabled = JsonSerializer.Deserialize<PlayerConfig>(
+			"""{"card_choice_auto_open":true}""");
+		Check("14c card auto open reads true", enabled != null && enabled.CardChoiceAutoOpen);
+
+		string roundTrip = JsonSerializer.Serialize(new PlayerConfig { CardChoiceAutoOpen = true });
+		PlayerConfig? back = JsonSerializer.Deserialize<PlayerConfig>(roundTrip);
+		Check("14d card auto open round trip", back != null && back.CardChoiceAutoOpen);
+
+		PlayerConfig? empty = JsonSerializer.Deserialize<PlayerConfig>("{}");
+		Check("14e empty player config defaults card auto off", empty != null && !empty.CardChoiceAutoOpen);
+	}
+
+	private static void CardChoiceConfigCompatibility()
+	{
+		CardChoiceConfig? legacy = JsonSerializer.Deserialize<CardChoiceConfig>(
+			"""{"enabled":true}""");
+		Check("15a card choice enabled", legacy?.Enabled == true);
+		Check("15b same tier default true", legacy?.SameTierCandidates == true);
+		Check("15c exclude held default true", legacy?.ExcludeHeld == true);
+		Check("15d reroll default one", legacy?.RerollPerRound == 1);
+		Check("15e pity defaults zero", legacy?.PityEpic == 0 && legacy?.PityLegendary == 0);
+
+		CardChoiceConfig? custom = JsonSerializer.Deserialize<CardChoiceConfig>(
+			"""{"reroll_per_round":3,"pity_epic":10,"pity_legendary":35,"same_tier_candidates":false}""");
+		Check("15f card choice custom values", custom != null
+			&& custom.RerollPerRound == 3
+			&& custom.PityEpic == 10
+			&& custom.PityLegendary == 35
+			&& !custom.SameTierCandidates);
 	}
 
 	private static JsonObject Parse(string json)

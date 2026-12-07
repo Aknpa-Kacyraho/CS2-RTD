@@ -18,6 +18,15 @@ public class RarityConfig
     [JsonPropertyName("broadcast_legendary")]
     public bool BroadcastLegendary { get; set; } = true;
 
+    /// <summary>
+    /// 不参与随机抽取的 dice 类名。用于在不删除代码的前提下缩小池子。
+    /// 注意：MapConfigMerger 会跳过 rarity 块，所以这里是全局生效，地图配置不覆盖它。
+    /// 只影响抽取，已经持有的实例仍会正常结算。
+    /// 第一轮默认软禁用 InfoHole：无 combo 依赖，且与 Jammer/RadarJammer 重叠。
+    /// </summary>
+    [JsonPropertyName("disabled_dice")]
+    public List<string> DisabledDice { get; set; } = new List<string> { "InfoHole" };
+
     [JsonPropertyName("dice_tier")]
     public Dictionary<string, string> DiceTier { get; set; } = new Dictionary<string, string>
     {
@@ -72,6 +81,7 @@ public class RarityConfig
         { "Yagorou", "epic" },
 
         // -- 稀有 rare --
+        { "CounterBeat", "rare" },
         { "Afterimage", "rare" },
         { "Berserker", "rare" },
         { "BlackHole", "rare" },
@@ -133,6 +143,7 @@ public class RarityConfig
         { "WhiteHole", "rare" },
 
         // -- 普通 common --
+        { "EchoMark", "common" },
         { "Adrenaline", "common" },
         { "Amber", "common" },
         { "Anatomist", "common" },

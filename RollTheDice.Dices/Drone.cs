@@ -301,8 +301,7 @@ public class Drone : DiceBlueprint
 				num9 = (int)float.Round((float)num9 * 1.5f);
 			}
 				CCSPlayerPawn value6 = val3.PlayerPawn.Value;
-				((CBaseEntity)value6).Health -= num9;
-				Utilities.SetStateChanged((CBaseEntity)(object)value6, "CBaseEntity", "m_iHealth", 0);
+				DiceDamage.Apply(((CBaseEntity)value6), num9);
 				if (((CBaseEntity)value6).Health <= 0)
 				{
 					if (!val3.IsBot && !((CBasePlayerController)val3).IsHLTV)

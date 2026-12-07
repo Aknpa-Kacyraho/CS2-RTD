@@ -6,6 +6,7 @@ using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Utils;
 using Microsoft.Extensions.Localization;
+using RollTheDice.Configs;
 using RollTheDice.Enums;
 using RollTheDice.Utils;
 
@@ -17,21 +18,11 @@ public class Pope : DiceBlueprint
 
 	private readonly Dictionary<CCSPlayerController, Dictionary<ulong, int>> _buffedTeammates = new Dictionary<CCSPlayerController, Dictionary<ulong, int>>();
 
+	private readonly Dictionary<ulong, float> _aegisCooldown = new Dictionary<ulong, float>();
+
 	public override string ClassName => "Pope";
 
-	public override List<string> Listeners
-	{
-		get
-		{
-			int num = 1;
-			List<string> list = new List<string>(num);
-			CollectionsMarshal.SetCount(list, num);
-			Span<string> span = CollectionsMarshal.AsSpan(list);
-			int index = 0;
-			span[index] = "OnTick";
-			return list;
-		}
-	}
+	public override List<string> Listeners => new List<string> { "OnTick", "OnPlayerButtonsChanged" };
 
 	public Pope(PluginConfig GlobalConfig, MapConfig Config, IStringLocalizer Localizer)
 		: base(GlobalConfig, Config, Localizer)
@@ -50,6 +41,7 @@ public class Pope : DiceBlueprint
 				DiceSynergy.AnnounceCombo(player, "神圣共鸣", "神圣共鸣联动生效！");
 			}
 			_buffedTeammates[player] = new Dictionary<ulong, int>();
+			_aegisCooldown[player.SteamID] = 0f;
 			ApplyBuffToTeammates(player);
 			NotifyPlayers(player, ClassName, new Dictionary<string, string> { 
 			{
@@ -64,6 +56,11 @@ public class Pope : DiceBlueprint
 		RestoreTeammates(player);
 		_players.Remove(player);
 		_buffedTeammates.Remove(player);
+		if (player != null)
+		{
+			_aegisCooldown.Remove(player.SteamID);
+			DamageReductionManager.UnregisterBySteamId(player.SteamID, "PopeAegis");
+		}
 	}
 
 	public override void Reset()
@@ -71,9 +68,11 @@ public class Pope : DiceBlueprint
 		foreach (CCSPlayerController item in _players.ToList())
 		{
 			RestoreTeammates(item);
+			DamageReductionManager.UnregisterBySteamId(item.SteamID, "PopeAegis");
 		}
 		_players.Clear();
 		_buffedTeammates.Clear();
+		_aegisCooldown.Clear();
 	}
 
 	public override void Destroy()
@@ -96,6 +95,72 @@ public class Pope : DiceBlueprint
 			{
 			}
 		}
+	}
+
+	public override void OnHolderRemoved(ulong steamId, DiceRemoveReason reason)
+	{
+		_aegisCooldown.Remove(steamId);
+		DamageReductionManager.UnregisterBySteamId(steamId, "PopeAegis");
+	}
+
+	public void OnPlayerButtonsChanged(CCSPlayerController player, PlayerButtons pressed, PlayerButtons released)
+	{
+		if (player == null || !player.IsValid || (pressed & PlayerButtons.Use) == 0 || !HasPlayer(player.SteamID))
+		{
+			return;
+		}
+		PopeConfig cfg = _config.Dices.Pope;
+		float now = Server.CurrentTime;
+		if (_aegisCooldown.TryGetValue(player.SteamID, out float cooldown) && now < cooldown)
+		{
+			player.PrintToCenterAlert(_localizer["dice_Pope_aegis_cooldown"].Value
+				.Replace("{seconds}", Math.Ceiling(cooldown - now).ToString("0")));
+			return;
+		}
+		CCSPlayerPawn? pawn = player.PlayerPawn?.Value;
+		if (pawn == null || !((CEntityInstance)pawn).IsValid || ((CBaseEntity)pawn).LifeState != 0)
+		{
+			return;
+		}
+		Vector? origin = ((CBaseEntity)pawn).AbsOrigin;
+		if (origin == null)
+		{
+			return;
+		}
+		float radius = Math.Max(100f, cfg.AegisRadius);
+		int affected = 0;
+		foreach (CCSPlayerController candidate in Utilities.GetPlayers())
+		{
+			if (candidate == null || !candidate.IsValid || candidate.IsBot || candidate.IsHLTV ||
+				((CBaseEntity)candidate).TeamNum != ((CBaseEntity)player).TeamNum)
+			{
+				continue;
+			}
+			CCSPlayerPawn? candidatePawn = candidate.PlayerPawn?.Value;
+			if (candidatePawn == null || !((CEntityInstance)candidatePawn).IsValid ||
+				((CBaseEntity)candidatePawn).LifeState != 0)
+			{
+				continue;
+			}
+			Vector? position = ((CBaseEntity)candidatePawn).AbsOrigin;
+			if (position == null || Vectors.GetDistance(origin, position) > radius)
+			{
+				continue;
+			}
+			DamageReductionManager.Register(candidate, "PopeAegis",
+				Math.Clamp(cfg.AegisReduction, 0.05f, 0.8f),
+				cap: 0.8f,
+				durationSeconds: Math.Max(0.5f, cfg.AegisSeconds));
+			affected++;
+		}
+		if (affected == 0)
+		{
+			player.PrintToCenterAlert(_localizer["dice_Pope_aegis_none"].Value);
+			return;
+		}
+		_aegisCooldown[player.SteamID] = now + Math.Max(1f, cfg.AegisCooldown);
+		player.PrintToCenterAlert(_localizer["dice_Pope_aegis"].Value
+			.Replace("{count}", affected.ToString()));
 	}
 
 	private void ApplyBuffToTeammates(CCSPlayerController pope)

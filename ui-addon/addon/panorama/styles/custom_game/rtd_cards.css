@@ -1,0 +1,106 @@
+/*
+	RTD clickable cards — PanoramaManager contract layout.
+
+	Rules that matter:
+	- The outermost panel has no id; the compiler rejects it.
+	- .hidden must collapse (visibility: collapse), not just fade, or unused rows leave gaps.
+	- The server cannot send colors or coordinates: rarity colors are class swaps, placement is CSS.
+	- z-index lives on the full-screen wrapper, not on the card.
+*/
+
+.hud-screen {
+	width: 100%;
+	height: 100%;
+	overflow: noclip;
+	z-index: 99999;
+}
+
+.hidden {
+	visibility: collapse;
+}
+
+.hud-root {
+	horizontal-align: center;
+	vertical-align: center;
+	flow-children: down;
+}
+
+.rtd-card {
+	width: 760px;
+	padding: 20px;
+	flow-children: down;
+	background-color: gradient(linear, 0% 0%, 0% 100%, from(#12171ef2), to(#0b0f14f2));
+	border: 1px solid #78a0ffcc;
+	world-blur: gaussian(3.0);
+}
+
+.rtd-title {
+	font-family: Stratum2 Medium Condensed;
+	font-size: 26px;
+	font-weight: bold;
+	color: #8fb0ff;
+	letter-spacing: 1px;
+}
+
+.rtd-subtitle {
+	font-family: Stratum2 Mono;
+	font-size: 13px;
+	color: #8899aa;
+	margin-top: 4px;
+	margin-bottom: 10px;
+}
+
+.rtd-rows {
+	width: 100%;
+	flow-children: down;
+}
+
+.rtd-row {
+	width: 100%;
+	margin-top: 8px;
+}
+
+.rtd-row-btn {
+	width: 100%;
+	padding: 14px 16px;
+	flow-children: down;
+	background-color: #111827ee;
+	border: 2px solid #445566;
+	transition-property: background-color, border-color;
+	transition-duration: 0.10s;
+	transition-timing-function: ease-in-out;
+}
+
+.rtd-row-btn:hover {
+	background-color: #1b2740ee;
+	border-color: #ffffff;
+}
+
+.rtd-row-title {
+	font-family: Stratum2 Medium Condensed;
+	font-size: 21px;
+	font-weight: bold;
+	color: #ffffff;
+}
+
+.rtd-row-sub {
+	font-family: Stratum2;
+	font-size: 15px;
+	color: #d0d8e8;
+	margin-top: 6px;
+}
+
+.rtd-hint {
+	font-family: Stratum2 Mono;
+	font-size: 11px;
+	color: #6f7a88;
+	margin-top: 12px;
+	text-align: center;
+}
+
+/* Rarity palette: the server applies one of these classes to the row container. */
+.TierCommon .rtd-row-btn    { border-color: #8899aa; }
+.TierRare .rtd-row-btn      { border-color: #4caf50; }
+.TierEpic .rtd-row-btn      { border-color: #b06cff; }
+.TierLegendary .rtd-row-btn { border-color: #ffcc33; }
+.TierCombo .rtd-row-btn     { border-color: #d9534f; }

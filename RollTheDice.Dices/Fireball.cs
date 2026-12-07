@@ -108,8 +108,7 @@ public class Fireball : DiceBlueprint
 			}
 			float num4 = 1f - distance / num2;
 			int num5 = Math.Max(5, (int)((float)num3 * num4));
-			((CBaseEntity)((CBasePlayerController)item).Pawn.Value).Health -= num5;
-			Utilities.SetStateChanged((CBaseEntity)(object)((CBasePlayerController)item).Pawn.Value, "CBaseEntity", "m_iHealth", 0);
+			DiceDamage.Apply(((CBaseEntity)((CBasePlayerController)item).Pawn.Value), num5);
 			item.PrintToCenterAlert($"\ud83d\udd25 火球术 -{num5}!");
 			if (((CBaseEntity)((CBasePlayerController)item).Pawn.Value).Health > 0)
 			{

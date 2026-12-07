@@ -164,8 +164,7 @@ public class Martyrdom : DiceBlueprint
 					float num2 = ((((CBaseEntity)item).TeamNum == ((CBaseEntity)player).TeamNum) ? 0.5f : 1f);
 					float num3 = 1f - distance / expRadius;
 					int num4 = (int)float.Round((float)expDamage * num3 * num2);
-					((CBaseEntity)item.PlayerPawn.Value).Health -= num4;
-					Utilities.SetStateChanged((CBaseEntity)(object)item.PlayerPawn.Value, "CBaseEntity", "m_iHealth", 0);
+					DiceDamage.Apply(((CBaseEntity)item.PlayerPawn.Value), num4);
 					item.PrintToCenterAlert($"\ud83d\udca5 -{num4} HP!");
 					if (((CBaseEntity)item.PlayerPawn.Value).Health <= 0)
 					{

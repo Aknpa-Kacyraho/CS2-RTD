@@ -202,8 +202,7 @@ public class Ragnarok : DiceBlueprint
 			select p)
 		{
 			CCSPlayerPawn pawn = enemy.PlayerPawn.Value;
-			((CBaseEntity)pawn).Health -= finalDamage;
-			Utilities.SetStateChanged(pawn, "CBaseEntity", "m_iHealth", 0);
+			DiceDamage.Apply(((CBaseEntity)pawn), finalDamage);
 			if (((CBaseEntity)pawn).Health > 0)
 			{
 				enemy.PrintToCenterAlert($"\u2696 终焉审判！-{finalDamage}HP");

@@ -8,6 +8,12 @@ public class DicesConfig
 	[JsonPropertyName("rarity")]
 	public RarityConfig Rarity { get; set; } = new RarityConfig();
 
+	[JsonPropertyName("counter_beat")]
+	public CounterBeatConfig CounterBeat { get; set; } = new CounterBeatConfig();
+
+	[JsonPropertyName("echo_mark")]
+	public EchoMarkConfig EchoMark { get; set; } = new EchoMarkConfig();
+
 	[JsonPropertyName("high_gravity")]
 	public HighGravityConfig HighGravity { get; set; } = new HighGravityConfig();
 

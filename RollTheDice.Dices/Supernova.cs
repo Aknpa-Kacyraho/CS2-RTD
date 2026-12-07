@@ -370,8 +370,7 @@ public class Supernova : DiceBlueprint
 			{
 				continue;
 			}
-			((CBaseEntity)vp).Health -= whole;
-			Utilities.SetStateChanged((CBaseEntity)vp, "CBaseEntity", "m_iHealth", 0);
+			DiceDamage.Apply(((CBaseEntity)vp), whole);
 			if (((CBaseEntity)vp).Health > 0)
 			{
 				continue;

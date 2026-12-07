@@ -7,6 +7,7 @@ using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Utils;
 using Microsoft.Extensions.Localization;
 using RollTheDice.Enums;
+using RollTheDice.Utils;
 
 namespace RollTheDice.Dices;
 
@@ -151,8 +152,7 @@ public class Knight : DiceBlueprint
 				}
 				if (num2 > 0)
 				{
-					((CBaseEntity)value2).Health -= num2;
-					Utilities.SetStateChanged((CBaseEntity)(object)value2, "CBaseEntity", "m_iHealth", 0);
+					DiceDamage.Apply(((CBaseEntity)value2), num2);
 				}
 				_nextTransferTime[knight] = num + transferInterval;
 			}

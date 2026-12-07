@@ -321,8 +321,7 @@ public class FourHorsemen : DiceBlueprint
 				if ((CEntityInstance)(object)((val2 == null) ? null : val2.PlayerPawn?.Value) != (CEntityInstance)null && ((CEntityInstance)val2.PlayerPawn.Value).IsValid && ((CBaseEntity)val2.PlayerPawn.Value).LifeState == 0)
 				{
 					int killerDamage = (int)float.Round(_config.Dices.FourHorsemen.DeathKillerDamage);
-					((CBaseEntity)val2.PlayerPawn.Value).Health -= killerDamage;
-					Utilities.SetStateChanged((CBaseEntity)(object)val2.PlayerPawn.Value, "CBaseEntity", "m_iHealth", 0);
+					DiceDamage.Apply(((CBaseEntity)val2.PlayerPawn.Value), killerDamage);
 					if (((CBaseEntity)val2.PlayerPawn.Value).Health <= 0)
 					{
 						if (!val2.IsBot && !((CBasePlayerController)val2).IsHLTV)
@@ -370,8 +369,7 @@ public class FourHorsemen : DiceBlueprint
 			select p)
 		{
 			CCSPlayerPawn value = item.PlayerPawn.Value;
-			((CBaseEntity)value).Health -= plagueDamagePerSecond;
-			Utilities.SetStateChanged((CBaseEntity)(object)value, "CBaseEntity", "m_iHealth", 0);
+			DiceDamage.Apply(((CBaseEntity)value), plagueDamagePerSecond);
 			if (((CBaseEntity)value).Health > 0)
 			{
 				continue;

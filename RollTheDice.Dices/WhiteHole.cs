@@ -267,8 +267,7 @@ public class WhiteHole : DiceBlueprint
 					float num11 = num5 / num8;
 					float num12 = num6 / num8;
 					((CBaseEntity)value).Teleport((Vector)null, (QAngle)null, new Vector((float?)(num10 * num9), (float?)(num11 * num9), (float?)(num12 * num9 + 200f)));
-					((CBaseEntity)value).Health -= 50;
-					Utilities.SetStateChanged((CBaseEntity)(object)value, "CBaseEntity", "m_iHealth", 0);
+					DiceDamage.Apply(((CBaseEntity)value), 50);
 					if (((CBaseEntity)value).Health > 0)
 					{
 						continue;
@@ -359,8 +358,7 @@ public class WhiteHole : DiceBlueprint
 					float num33 = num28 / num30;
 					float num34 = 400f * (1f - num30 / num13);
 					((CBaseEntity)value2).Teleport((Vector)null, (QAngle)null, new Vector((float?)(num31 * num34 / 0.064f), (float?)(num32 * num34 / 0.064f), (float?)(num33 * num34 / 0.064f)));
-					((CBaseEntity)value2).Health -= 10;
-					Utilities.SetStateChanged((CBaseEntity)(object)value2, "CBaseEntity", "m_iHealth", 0);
+					DiceDamage.Apply(((CBaseEntity)value2), 10);
 					if (((CBaseEntity)value2).Health > 0)
 					{
 						continue;

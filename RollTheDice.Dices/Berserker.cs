@@ -4,8 +4,10 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
+using CounterStrikeSharp.API.Modules.Timers;
 using CounterStrikeSharp.API.Modules.Utils;
 using Microsoft.Extensions.Localization;
+using RollTheDice.Configs;
 using RollTheDice.Enums;
 using RollTheDice.Utils;
 
@@ -13,22 +15,13 @@ namespace RollTheDice.Dices;
 
 public class Berserker : DiceBlueprint
 {
+	private readonly Dictionary<ulong, float> _rageCooldown = new Dictionary<ulong, float>();
+
+	private readonly Dictionary<ulong, Timer> _rageTimers = new Dictionary<ulong, Timer>();
 
 	public override string ClassName => "Berserker";
 
-	public override List<string> Listeners
-	{
-		get
-		{
-			int num = 1;
-			List<string> list = new List<string>(num);
-			CollectionsMarshal.SetCount(list, num);
-			Span<string> span = CollectionsMarshal.AsSpan(list);
-			int index = 0;
-			span[index] = "OnPlayerTakeDamagePre";
-			return list;
-		}
-	}
+	public override List<string> Listeners => new List<string> { "OnPlayerTakeDamagePre", "OnPlayerButtonsChanged" };
 
 	public Berserker(PluginConfig GlobalConfig, MapConfig Config, IStringLocalizer Localizer)
 		: base(GlobalConfig, Config, Localizer)
@@ -42,6 +35,7 @@ public class Berserker : DiceBlueprint
 		{
 			_players.Add(player);
 			DamageBonusManager.Register(player, "Berserker", 0f);
+			_rageCooldown[player.SteamID] = 0f;
 			NotifyPlayers(player, ClassName, new Dictionary<string, string> { 
 			{
 				"playerName",
@@ -54,6 +48,16 @@ public class Berserker : DiceBlueprint
 	{
 		_players.Remove(player);
 		DamageBonusManager.Unregister(player, "Berserker");
+		DamageBonusManager.Unregister(player, "BerserkerRage");
+		DamageBonusManager.Unregister(player, "BerserkerWeak");
+		if (player != null)
+		{
+			_rageCooldown.Remove(player.SteamID);
+			if (_rageTimers.Remove(player.SteamID, out Timer? timer))
+			{
+				CancelScopedTimer(timer);
+			}
+		}
 	}
 
 	public override void Reset()
@@ -61,8 +65,16 @@ public class Berserker : DiceBlueprint
 		foreach (CCSPlayerController item in _players.ToList())
 		{
 			DamageBonusManager.Unregister(item, "Berserker");
+			DamageBonusManager.Unregister(item, "BerserkerRage");
+			DamageBonusManager.Unregister(item, "BerserkerWeak");
+			if (_rageTimers.Remove(item.SteamID, out Timer? timer))
+			{
+				CancelScopedTimer(timer);
+			}
 		}
 		_players.Clear();
+		_rageCooldown.Clear();
+		_rageTimers.Clear();
 	}
 
 	public HookResult OnPlayerTakeDamagePre(CBaseEntity entity, CTakeDamageInfo info)
@@ -115,5 +127,68 @@ public class Berserker : DiceBlueprint
 		}
 		DamageBonusManager.Register(val, "Berserker", num2);
 		return (HookResult)0;
+	}
+
+	public void OnPlayerButtonsChanged(CCSPlayerController player, PlayerButtons pressed, PlayerButtons released)
+	{
+		if (player == null || !player.IsValid || (pressed & PlayerButtons.Use) == 0 || !HasPlayer(player.SteamID))
+		{
+			return;
+		}
+		BerserkerConfig cfg = _config.Dices.Berserker;
+		float now = Server.CurrentTime;
+		if (_rageCooldown.TryGetValue(player.SteamID, out float cooldown) && now < cooldown)
+		{
+			player.PrintToCenterAlert(_localizer["dice_Berserker_rage_cooldown"].Value
+				.Replace("{seconds}", Math.Ceiling(cooldown - now).ToString("0")));
+			return;
+		}
+		CCSPlayerPawn? pawn = player.PlayerPawn?.Value;
+		if (pawn == null || !((CEntityInstance)pawn).IsValid || ((CBaseEntity)pawn).LifeState != 0)
+		{
+			return;
+		}
+		float ratio = (float)((CBaseEntity)pawn).Health / Math.Max(((CBaseEntity)pawn).MaxHealth, 1);
+		if (ratio > cfg.RageHealthThreshold)
+		{
+			player.PrintToCenterAlert(_localizer["dice_Berserker_rage_healthy"].Value);
+			return;
+		}
+		DamageBonusManager.Register(player, "BerserkerRage", Math.Max(0.1f, cfg.RageBonus),
+			durationSeconds: Math.Max(0.5f, cfg.RageSeconds));
+		_rageCooldown[player.SteamID] = now + Math.Max(1f, cfg.RageCooldown);
+		if (_rageTimers.Remove(player.SteamID, out Timer? oldTimer))
+		{
+			CancelScopedTimer(oldTimer);
+		}
+		ulong steamId = player.SteamID;
+		_rageTimers[steamId] = ScopedTimer(Math.Max(0.5f, cfg.RageSeconds), () => EndRage(steamId));
+		player.PrintToCenterAlert(_localizer["dice_Berserker_rage"].Value);
+	}
+
+	public override void OnHolderRemoved(ulong steamId, DiceRemoveReason reason)
+	{
+		_rageCooldown.Remove(steamId);
+		if (_rageTimers.Remove(steamId, out Timer? timer))
+		{
+			CancelScopedTimer(timer);
+		}
+		DamageBonusManager.UnregisterBySteamId(steamId, "BerserkerRage");
+		DamageBonusManager.UnregisterBySteamId(steamId, "BerserkerWeak");
+	}
+
+	private void EndRage(ulong steamId)
+	{
+		_rageTimers.Remove(steamId);
+		CCSPlayerController? player = Utilities.GetPlayerFromSteamId(steamId);
+		if (player == null || !player.IsValid)
+		{
+			return;
+		}
+		DamageBonusManager.Unregister(player, "BerserkerRage");
+		DamageBonusManager.Register(player, "BerserkerWeak",
+			-Math.Abs(_config.Dices.Berserker.Weakness),
+			durationSeconds: Math.Max(0.5f, _config.Dices.Berserker.WeaknessSeconds));
+		player.PrintToCenterAlert(_localizer["dice_Berserker_weak"].Value);
 	}
 }

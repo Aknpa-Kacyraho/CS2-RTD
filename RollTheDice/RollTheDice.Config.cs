@@ -51,6 +51,7 @@ public partial class RollTheDice
 			Config.Dices ??= new DicesConfig();
 			Config.MapConfigs ??= new Dictionary<string, MapConfig>();
 			Config.PlayerConfigs ??= new Dictionary<ulong, PlayerConfig>();
+			NormalizeCardChoiceConfig();
 			DiceEffects.Enabled = Config.Effects?.Enabled ?? true;
 			DiceEffects.TrailsEnabled = Config.Effects?.Trails ?? true;
 			UpdatePlayerConfig();
@@ -248,6 +249,7 @@ public partial class RollTheDice
 		Config.Dices ??= new DicesConfig();
 		Config.MapConfigs ??= new Dictionary<string, MapConfig>();
 		Config.PlayerConfigs ??= new Dictionary<ulong, PlayerConfig>();
+		NormalizeCardChoiceConfig();
 		DiceEffects.Enabled = config.Effects?.Enabled ?? true;
 		DiceEffects.TrailsEnabled = config.Effects?.Trails ?? true;
 		Console.WriteLine(((BasePlugin)this).Localizer["core.config"]);

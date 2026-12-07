@@ -5,6 +5,7 @@ using CounterStrikeSharp.API.Core;
 using Microsoft.Extensions.Localization;
 using RollTheDice.Configs;
 using RollTheDice.Enums;
+using RollTheDice.Utils;
 
 namespace RollTheDice.Dices;
 
@@ -85,8 +86,7 @@ public class Payback : DiceBlueprint
 				return;
 			}
 			CBaseEntity entity = pawn;
-			entity.Health -= cfg.Hp;
-			Utilities.SetStateChanged(entity, "CBaseEntity", "m_iHealth", 0);
+			DiceDamage.Apply(entity, cfg.Hp);
 			if (cfg.ClearMoney && captured.InGameMoneyServices != null)
 			{
 				captured.InGameMoneyServices.Account = 0;

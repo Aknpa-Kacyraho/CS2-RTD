@@ -132,8 +132,7 @@ public class PoisonBlade : DiceBlueprint
 				int item2 = tuple3.Item2;
 				float item3 = tuple3.Item3;
 				CCSPlayerPawn value = val2.PlayerPawn.Value;
-				((CBaseEntity)value).Health -= item2;
-				Utilities.SetStateChanged((CBaseEntity)(object)value, "CBaseEntity", "m_iHealth", 0);
+				DiceDamage.Apply(((CBaseEntity)value), item2);
 				if (item <= 1 || ((CBaseEntity)value).Health <= 0)
 				{
 					if (((CBaseEntity)value).Health <= 0)

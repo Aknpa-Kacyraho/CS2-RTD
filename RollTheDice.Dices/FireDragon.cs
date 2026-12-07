@@ -183,8 +183,7 @@ public class FireDragon : DiceBlueprint
 			{
 				continue;
 			}
-			((CBaseEntity)val2).Health -= valueOrDefault;
-			Utilities.SetStateChanged((CBaseEntity)(object)val2, "CBaseEntity", "m_iHealth", 0);
+			DiceDamage.Apply(((CBaseEntity)val2), valueOrDefault);
 			if (((CBaseEntity)val2).Health > 0)
 			{
 				continue;

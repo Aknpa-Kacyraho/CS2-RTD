@@ -137,8 +137,7 @@ public class Cutter : DiceBlueprint
 		}
 		if (_knifes.Any((string item) => @event.Weapon.Contains(item, StringComparison.OrdinalIgnoreCase)))
 		{
-			((CBaseEntity)((CBasePlayerController)userid).Pawn.Value).Health -= 9999;
-			Utilities.SetStateChanged((CBaseEntity)(object)((CBasePlayerController)userid).Pawn.Value, "CBaseEntity", "m_iHealth", 0);
+			DiceDamage.Apply(((CBaseEntity)((CBasePlayerController)userid).Pawn.Value), 9999);
 		}
 		return (HookResult)0;
 	}

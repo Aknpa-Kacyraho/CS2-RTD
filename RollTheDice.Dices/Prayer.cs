@@ -6,6 +6,7 @@ using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using Microsoft.Extensions.Localization;
 using RollTheDice.Enums;
+using RollTheDice.Utils;
 
 namespace RollTheDice.Dices;
 
@@ -125,8 +126,7 @@ public class Prayer : DiceBlueprint
 				_successCount[player] = 0;
 				continue;
 			}
-			((CBaseEntity)value2).Health -= 50;
-			Utilities.SetStateChanged((CBaseEntity)(object)value2, "CBaseEntity", "m_iHealth", 0);
+			DiceDamage.Apply(((CBaseEntity)value2), 50);
 			if (((CBaseEntity)value2).Health <= 0)
 			{
 				try

@@ -18,7 +18,7 @@ public partial class RollTheDice
 	public void CommandHealth(CCSPlayerController player, CommandInfo command)
 	{
 		int holders = _dices.Sum(d => d._players.Count);
-		string timers = $"auto={(_autoRollTimer != null ? 1 : 0)} reminder={(_roundReminderTimer != null ? 1 : 0)} name={_playerNames.RefreshTimerCount}";
+		string timers = $"cards={_cardChoices.Count} auto={(_autoRollTimer != null ? 1 : 0)} reminder={(_roundReminderTimer != null ? 1 : 0)} name={_playerNames.RefreshTimerCount}";
 		string registry = _diceRegistry == null
 			? "none"
 			: _diceRegistry.ErrorCount == 0 && _diceRegistry.WarningCount == 0
@@ -29,9 +29,10 @@ public partial class RollTheDice
 			$"[RTD] v{ModuleVersion} | map={_currentMap} | enabled={Config?.Enabled} | effects={(DiceEffects.Enabled ? "on" : "off")}",
 			$"  dices={_dices.Count} | holders={holders} | round={_isDuringRound} | roundActive={DiceBlueprint.RoundActive}",
 			$"  fx={DiceFxTable.Count} | timers[{timers}] | move_locks={MoveLockManager.ActiveLockCount}keys/{MoveLockManager.LockedPlayerCount}p",
+			$"  card_ui={Config?.CardChoice?.UiMode ?? "center_html"} | hud={(_cardHud?.IsReady == true ? "ready" : "none")}",
 			_diceRegistry == null
 				? "  registry=none"
-				: $"  registry={registry} | {_diceRegistry.Summary}"
+				: $"  registry={registry} | strict={Config?.Registry?.Strict} | {_diceRegistry.Summary}"
 		};
 		foreach (string line in lines)
 		{
@@ -56,19 +57,52 @@ public partial class RollTheDice
 	}
 
 
+	private void PrintComboStatus(CCSPlayerController player, CommandInfo command)
+	{
+		HashSet<string> active = new HashSet<string>(
+			GetDiceOf(player).Select(dice => dice.ClassName),
+			StringComparer.OrdinalIgnoreCase);
+		List<string> names = new List<string>();
+		foreach (var (a, b, name) in DiceSynergy._combos)
+		{
+			if (active.Contains(a) && active.Contains(b) && !names.Contains(name))
+			{
+				names.Add(name);
+			}
+		}
+		command.ReplyToCommand(((BasePlugin)this).Localizer["command.rtd.combo.title"].Value);
+		if (names.Count == 0)
+		{
+			command.ReplyToCommand(((BasePlugin)this).Localizer["command.rtd.combo.none"].Value);
+			return;
+		}
+		foreach (string name in names)
+		{
+			command.ReplyToCommand(((BasePlugin)this).Localizer["command.rtd.combo.line"].Value.Replace("{name}", name));
+		}
+	}
+
 	private void PrintRollHelp(CCSPlayerController player, CommandInfo command)
 	{
-		foreach (string key in new[]
+		List<string> keys = new List<string>
 		{
 			"command.rtd.help.title",
-			"command.rtd.help.roll",
-			"command.rtd.help.auto",
+			CardChoiceEnabled ? "command.rtd.help.card" : "command.rtd.help.roll"
+		};
+		if (!CardChoiceEnabled)
+		{
+			keys.Add("command.rtd.help.auto");
+		}
+		keys.AddRange(new[]
+		{
 			"command.rtd.help.status",
 			"command.rtd.help.list",
+			"command.rtd.help.combo",
 			"command.rtd.help.tab",
 			"command.rtd.help.skins",
 			"command.rtd.help.tip"
-		})
+		});
+		foreach (string key in keys)
 		{
 			command.ReplyToCommand((string?)((BasePlugin)this).Localizer[key]);
 		}
@@ -91,7 +125,7 @@ public partial class RollTheDice
 		List<DiceBlueprint> held = GetDiceOf(player);
 		if (held.Count == 0)
 		{
-			command.ReplyToCommand(((BasePlugin)this).Localizer["command.rtd.status.none"].Value);
+			command.ReplyToCommand(((BasePlugin)this).Localizer[CardChoiceEnabled ? "command.rtd.status.none.card" : "command.rtd.status.none"].Value);
 		}
 		else
 		{
@@ -109,9 +143,20 @@ public partial class RollTheDice
 		bool hasConfig = _playerConfigs.TryGetValue(player.SteamID, out PlayerConfig playerConfig);
 		bool autoRoll = hasConfig && playerConfig.RtdOnSpawn;
 		bool showTab = !hasConfig || playerConfig.ShowDiceInTab;
-		command.ReplyToCommand(((BasePlugin)this).Localizer[autoRoll
-			? "command.rtd.status.auto.on"
-			: "command.rtd.status.auto.off"].Value);
+		if (CardChoiceEnabled)
+		{
+			command.ReplyToCommand(((BasePlugin)this).Localizer["command.rtd.status.cardmode"].Value);
+			bool cardAuto = hasConfig && playerConfig.CardChoiceAutoOpen;
+			command.ReplyToCommand(((BasePlugin)this).Localizer[cardAuto
+				? "command.rtd.status.card.auto.on"
+				: "command.rtd.status.card.auto.off"].Value);
+		}
+		else
+		{
+			command.ReplyToCommand(((BasePlugin)this).Localizer[autoRoll
+				? "command.rtd.status.auto.on"
+				: "command.rtd.status.auto.off"].Value);
+		}
 		command.ReplyToCommand(((BasePlugin)this).Localizer[showTab
 			? "command.rtd.status.tab.on"
 			: "command.rtd.status.tab.off"].Value);
@@ -138,7 +183,14 @@ public partial class RollTheDice
 		command.ReplyToCommand(((BasePlugin)this).Localizer["command.rtd.status.rolls"].Value
 			.Replace("{count}", GetDiceRollCount(player).ToString())
 			.Replace("{max}", GetMaxDiceCount(player).ToString()));
-		command.ReplyToCommand(((BasePlugin)this).Localizer["command.rtd.status.next"].Value);
+		if (CardChoiceEnabled)
+		{
+			string cardKey = _cardChoices.TryGetValue(player.SteamID, out PendingCardChoice? pending) && !pending.Resolved
+				? "command.rtd.status.card.pending"
+				: "command.rtd.status.card.done";
+			command.ReplyToCommand(((BasePlugin)this).Localizer[cardKey].Value);
+		}
+		command.ReplyToCommand(((BasePlugin)this).Localizer[CardChoiceEnabled ? "command.rtd.status.next.card" : "command.rtd.status.next"].Value);
 	}
 
 	/// <summary>

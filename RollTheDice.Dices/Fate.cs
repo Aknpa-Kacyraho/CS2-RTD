@@ -497,8 +497,7 @@ public class Fate : DiceBlueprint
 					break;
 				}
 				_balanceNextTick[sid2] = num + 1f;
-				((CBaseEntity)value5).Health -= _config.Dices.Fate.BalanceHpLoss;
-				Utilities.SetStateChanged((CBaseEntity)(object)value5, "CBaseEntity", "m_iHealth", 0);
+				DiceDamage.Apply(((CBaseEntity)value5), _config.Dices.Fate.BalanceHpLoss);
 				if (((CBaseEntity)value5).Health > 0)
 				{
 					break;

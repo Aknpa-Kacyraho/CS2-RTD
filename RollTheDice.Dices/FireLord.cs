@@ -170,8 +170,7 @@ public class FireLord : DiceBlueprint
 					int num = (int)float.Round(info.Damage * 0.1f);
 					if (num > 0)
 					{
-						((CBaseEntity)val3).Health -= num;
-						Utilities.SetStateChanged((CBaseEntity)(object)val3, "CBaseEntity", "m_iHealth", 0);
+						DiceDamage.Apply(((CBaseEntity)val3), num);
 						val2.PrintToCenterAlert($"\ud83d\udd25 火焰反噬 -{num}!");
 						if (((CBaseEntity)val3).Health <= 0)
 						{

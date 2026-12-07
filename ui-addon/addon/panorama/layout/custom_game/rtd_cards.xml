@@ -1,0 +1,40 @@
+<root>
+	<styles>
+		<include src="s2r://panorama/styles/custom_game/rtd_cards.vcss_c" />
+	</styles>
+
+	<!-- Root panel must stay anonymous: the compiler rejects an id here. -->
+	<Panel class="hud-screen" hittest="false">
+		<!-- LayoutContract.RootPanelId = rtd_cards_root. Starts hidden: a custom_hud_layout
+		     entity is sent to every client, and only the per-player state decides visibility. -->
+		<Panel id="rtd_cards_root" class="hud-root hidden" hittest="true">
+			<Panel class="rtd-card">
+				<Label class="rtd-title" text="{s:menu_title}" />
+				<Label class="rtd-subtitle" text="{s:menu_subtitle}" />
+
+				<Panel class="rtd-rows" hittest="false">
+					<Panel id="row0" class="rtd-row hidden" hittest="false">
+						<Button id="rtd_card_0_btn" class="rtd-row-btn">
+							<Label id="row0_title" class="rtd-row-title" text="{s:row0_title}" />
+							<Label id="row0_sub" class="rtd-row-sub" text="{s:row0_sub}" />
+						</Button>
+					</Panel>
+					<Panel id="row1" class="rtd-row hidden" hittest="false">
+						<Button id="rtd_card_1_btn" class="rtd-row-btn">
+							<Label id="row1_title" class="rtd-row-title" text="{s:row1_title}" />
+							<Label id="row1_sub" class="rtd-row-sub" text="{s:row1_sub}" />
+						</Button>
+					</Panel>
+					<Panel id="row2" class="rtd-row hidden" hittest="false">
+						<Button id="rtd_card_2_btn" class="rtd-row-btn">
+							<Label id="row2_title" class="rtd-row-title" text="{s:row2_title}" />
+							<Label id="row2_sub" class="rtd-row-sub" text="{s:row2_sub}" />
+						</Button>
+					</Panel>
+				</Panel>
+
+				<Label class="rtd-hint" text="点击卡片选择 · 数字键 1/2/3 也可用" />
+			</Panel>
+		</Panel>
+	</Panel>
+</root>

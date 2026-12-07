@@ -193,8 +193,7 @@ public class Necromancer : DiceBlueprint
 		}
 		_revivedThisRound.Add(steamID);
 		CCSPlayerPawn value3 = val.PlayerPawn.Value;
-		((CBaseEntity)value3).Health -= reviveCost;
-		Utilities.SetStateChanged((CBaseEntity)(object)value3, "CBaseEntity", "m_iHealth", 0);
+		DiceDamage.Apply(((CBaseEntity)value3), reviveCost);
 		Vector savedDeathPos = new Vector((float?)0f, (float?)0f, (float?)0f);
 		bool hasDeathPos = _deathPositions.TryGetValue(steamID, out Vector value4);
 		if (hasDeathPos)

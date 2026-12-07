@@ -70,8 +70,7 @@ public class Echo : DiceBlueprint
 			return;
 		}
 		CCSPlayerPawn pawn = victim.PlayerPawn.Value;
-		((CBaseEntity)pawn).Health -= echo;
-		Utilities.SetStateChanged((CBaseEntity)(object)pawn, "CBaseEntity", "m_iHealth", 0);
+		DiceDamage.Apply(((CBaseEntity)pawn), echo);
 		if (((CBaseEntity)pawn).Health <= 0)
 		{
 			try

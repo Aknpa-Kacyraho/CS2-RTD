@@ -37,6 +37,9 @@ public class Phoenix : DiceBlueprint
 
 	public override string ClassName => "Phoenix";
 
+	/// <summary>Fall/world damage has no player attacker; Phoenix must still see it.</summary>
+	public override bool HandlesWorldDamage => true;
+
 
 	public override List<string> Listeners
 	{
@@ -238,6 +241,38 @@ public class Phoenix : DiceBlueprint
 		MoveLockManager.Unlock(player, "Phoenix");
 	}
 
+	/// <summary>
+	/// 直扣血路径的统一免死入口。只有"这一下会致死"时才触发涅槃；
+	/// 冷却中（本回合已触发过）返回 false，让调用方继续正常扣血。
+	/// </summary>
+	public bool TryAbsorbLethal(CCSPlayerController player, int incoming)
+	{
+		if (player == null || !((CEntityInstance)player).IsValid || !_players.Contains(player) || incoming <= 0)
+		{
+			return false;
+		}
+		CCSPlayerPawn? pawn = player.PlayerPawn?.Value;
+		if (pawn == null || !((CEntityInstance)pawn).IsValid || ((CBaseEntity)pawn).LifeState != 0)
+		{
+			return false;
+		}
+		float now = Server.CurrentTime;
+		if (_cooldownEnd.TryGetValue(player, out float cooldown) && now < cooldown)
+		{
+			return false;
+		}
+		int health = ((CBaseEntity)pawn).Health;
+		if (health - incoming > 0)
+		{
+			return false;
+		}
+		((CBaseEntity)pawn).Health = Math.Max(health, 1);
+		Utilities.SetStateChanged(pawn, "CBaseEntity", "m_iHealth", 0);
+		_phoenixExploded[player] = false;
+		TriggerPhoenixRevive(player);
+		return true;
+	}
+
 	public void TriggerPhoenixRevive(CCSPlayerController player)
 	{
 		CCSPlayerPawn val = ((player == null) ? null : player.PlayerPawn?.Value);
@@ -252,7 +287,8 @@ public class Phoenix : DiceBlueprint
 		float num = Server.CurrentTime;
 		float invulDuration = _config.Dices.Phoenix.InvulDuration;
 		_phoenixEndTime[player] = num + invulDuration;
-		_cooldownEnd[player] = num + 60f;
+		// 每回合一次免死：不再用 60 秒冷却，避免"触发过一次后本回合再被秒杀"的落差。
+		_cooldownEnd[player] = float.MaxValue;
 		// 同时授予共享无敌：直扣血类伤害（灼烧/核爆等）也会被主插件统一拦截。
 		Invulnerability.Grant(player, invulDuration);
 		RollTheDice.LogDebug($"[Phoenix] TRIGGER: sid={((CBasePlayerController)player).SteamID} invul={invulDuration:F1}s now={num:F2}\n");
@@ -355,25 +391,16 @@ public class Phoenix : DiceBlueprint
 		{
 			if (entity.Health - (int)float.Round(info.Damage) <= 0)
 			{
-				val.PrintToCenterAlert($"\ud83d\udd25 \u6d85\u69c3\u51b7\u5374\u4e2d\uff08\u5269 {value3 - num:F0}s\uff09\uff0c\u672c\u6b21\u81f4\u547d\u4f24\u65e0\u6cd5\u963b\u6b62");
+				val.PrintToCenterAlert("本回合涅槃已触发，本次致命伤无法阻止");
 			}
 			return (HookResult)0;
 		}
-		int num2 = entity.Health - (int)float.Round(info.Damage);
-		if (num2 > 0)
+		if (TryAbsorbLethal(val, (int)float.Round(info.Damage)))
 		{
-			return (HookResult)0;
+			info.Damage = 0f;
+			return (HookResult)1;
 		}
-		info.Damage = 0f;
-		_phoenixExploded[val] = false;
-		CCSPlayerPawn val2 = ((NativeObject)entity).As<CCSPlayerPawn>();
-		if ((CEntityInstance)(object)val2 != (CEntityInstance)null)
-		{
-			((CBaseEntity)val2).Health = Math.Max(((CBaseEntity)val2).Health, 1);
-			Utilities.SetStateChanged((CBaseEntity)(object)val2, "CBaseEntity", "m_iHealth", 0);
-		}
-		TriggerPhoenixRevive(val);
-		return (HookResult)1;
+		return (HookResult)0;
 	}
 
 	public void OnTick()
@@ -450,8 +477,7 @@ public class Phoenix : DiceBlueprint
 						}
 						float num2 = 1f - distance / explosionRadius;
 						int num3 = (int)float.Round((float)explosionDamage * num2);
-						((CBaseEntity)((CBasePlayerController)item2).Pawn.Value).Health -= num3;
-						Utilities.SetStateChanged((CBaseEntity)(object)((CBasePlayerController)item2).Pawn.Value, "CBaseEntity", "m_iHealth", 0);
+						DiceDamage.Apply(((CBaseEntity)((CBasePlayerController)item2).Pawn.Value), num3);
 						if (((CBaseEntity)((CBasePlayerController)item2).Pawn.Value).Health > 0)
 						{
 							continue;

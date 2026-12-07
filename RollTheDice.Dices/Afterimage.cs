@@ -7,6 +7,7 @@ using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Utils;
 using Microsoft.Extensions.Localization;
 using RollTheDice.Enums;
+using RollTheDice.Utils;
 
 namespace RollTheDice.Dices;
 
@@ -160,6 +161,12 @@ public class Afterimage : DiceBlueprint
 			}
 			_recallCooldowns[player] = num + _config.Dices.Afterimage.RecallCooldown;
 			player.PrintToCenterAlert("\ud83c\udf00 时空回溯!");
+			if (DiceSynergy.HasPartner(player, "Skyline") &&
+				RollTheDice.Instance?.GetDiceByName("Skyline") is Skyline skyline &&
+				skyline.StartComboFlight(player, 2f))
+			{
+				DiceSynergy.AnnounceCombo(player, "时空漫游", "回溯后获得 2 秒飞行！");
+			}
 		}
 	}
 

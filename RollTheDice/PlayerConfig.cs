@@ -9,4 +9,26 @@ public class PlayerConfig
 
 	[JsonPropertyName("show_dice_in_tab")]
 	public bool ShowDiceInTab { get; set; } = true;
+
+	/// <summary>
+	/// 卡片模式下是否每回合自动弹卡。默认关闭：玩家用 !rtd card on 主动开启，
+	/// 避免每回合强制打断不想选卡的玩家。
+	/// </summary>
+	[JsonPropertyName("card_choice_auto_open")]
+	public bool CardChoiceAutoOpen { get; set; } = false;
+
+	/// <summary>
+	/// 是否收到过有效的卡片点击。点击是唯一可靠的"客户端已加载 UI addon"证据；
+	/// 未验证的玩家只会尝试一次三选一，超时后走随机发放。
+	/// </summary>
+	[JsonPropertyName("card_hud_verified")]
+	public bool CardHudVerified { get; set; } = false;
+
+	/// <summary>玩家是否允许使用可点击三选一；关闭后每回合随机发放。</summary>
+	[JsonPropertyName("card_hud_enabled")]
+	public bool CardHudEnabled { get; set; } = true;
+
+	/// <summary>未验证玩家是否已经尝试过一次三选一，避免每回合都空白等待。</summary>
+	[JsonPropertyName("card_hud_attempted")]
+	public bool CardHudAttempted { get; set; } = false;
 }

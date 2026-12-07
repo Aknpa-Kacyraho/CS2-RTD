@@ -146,8 +146,7 @@ public class HangedMan : DiceBlueprint
 				else
 				{
 					int drainHp = _config.Dices.HangedMan.DrainHp;
-					((CBaseEntity)value2).Health -= drainHp;
-					Utilities.SetStateChanged((CBaseEntity)(object)value2, "CBaseEntity", "m_iHealth", 0);
+					DiceDamage.Apply(((CBaseEntity)value2), drainHp);
 					if (((CBaseEntity)value2).Health <= 0 && !item.IsBot)
 					{
 						((CBasePlayerPawn)value2).CommitSuicide(false, true);

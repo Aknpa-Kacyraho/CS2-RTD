@@ -2,7 +2,7 @@
 
 [![License](https://img.shields.io/badge/License-GPLv3-blue)](LICENSE)
 
-**基于 [Kandru/cs2-roll-the-dice](https://github.com/Kandru/cs2-roll-the-dice) 的深度修改版**，扩展至 171 个骰子、68 条组合技（Combo Synergy）、四档稀有度抽取、多骰子叠加、统一无敌/buff 系统与作弊指令守卫等大量新机制。
+**基于 [Kandru/cs2-roll-the-dice](https://github.com/Kandru/cs2-roll-the-dice) 的深度修改版**，扩展至 173 个骰子、69 条组合技（Combo Synergy）、四档稀有度抽取、可点击三选一卡片、多骰子叠加、统一无敌/buff 系统与作弊指令守卫等大量新机制。
 
 > **原项目**：[Kandru/cs2-roll-the-dice](https://github.com/Kandru/cs2-roll-the-dice) by [@Kandru](https://github.com/Kandru) & [@derkalle4](https://github.com/derkalle4)  
 > 本项目遵循 GPLv3 协议，保留原作者全部版权。
@@ -29,15 +29,16 @@
 
 | 特性 | 说明 |
 |------|------|
-| **171 个骰子** | 涵盖战斗、生存、团队、经济、全局等各类效果 |
+| **173 个骰子** | 涵盖战斗、生存、团队、经济、全局等各类效果 |
 | **6 个合成 / 进化骰** | 冰巨龙、火巨龙、死亡骑士完全体、超越天堂、菲尼克斯、雷达站（稀有度 combo 档，仍可极低概率抽到） |
-| **68 条组合技 (Combo Synergy)** | 两名玩家持有特定骰子对时双方效果增强，按持有者同队实时判定 |
+| **69 条组合技 (Combo Synergy)** | 两名玩家持有特定骰子对时双方效果增强，按持有者同队实时判定 |
 | **四档稀有度抽取** | 普通 / 稀有 / 史诗 / 传说 + combo 档，权重与逐骰定档均可配置；抽到传说/combo 全服播报 |
 | **多骰子叠加** | 玩家可同时持有多个不同类型的骰子 |
 | **统一 buff 系统** | 伤害 / 减伤 / 移速经 `StackingBonusManager` 统一结算，支持叠层与限时 |
 | **统一无敌** | `Invulnerability` 由主插件伤害钩子统一拦截，复活类骰子共用 |
 | **作弊指令守卫 (CheatGuard)** | `sv_cheats 1` 环境下，仅 ≥2 真人时拦截非管理员的作弊指令与常见作弊 cvar |
-| **分类粒子特效** | 171 个骰子逐一配粒子，覆盖「玩家实体（持续附着/环绕/痕迹）、射击战斗（枪口/击杀/击杀者/爆头/伤害反馈）、回合事件（触发/回合开始/回合结束）、UI（HUD 面板/粒子预览菜单）」四类；**稀有度越高覆盖类别越多**。持续类均用每 tick 跟随的独立粒子，**不挂常驻光环** |
+| **分类粒子特效** | 173 个骰子逐一配粒子，覆盖「玩家实体（持续附着/环绕/痕迹）、射击战斗（枪口/击杀/击杀者/爆头/伤害反馈）、回合事件（触发/回合开始/回合结束）、UI（HUD 面板/粒子预览菜单）」四类；**稀有度越高覆盖类别越多**。持续类均用每 tick 跟随的独立粒子，**不挂常驻光环** |
+| **可点击三选一卡片** | 订阅工坊 UI addon 后，用鼠标点击选择骰子；客户端没有 UI 或未验证时自动随机发放。服务器依赖 PanoramaManager + 工坊 `3849987613` |
 | **全中文界面** | 所有提示、骰子名、描述均已汉化 |
 | **高度可配置** | 每个骰子的参数均通过 JSON 配置，支持地图级覆盖 |
 
@@ -454,11 +455,13 @@
 - CS2 1.41.9.7（2026-11-16 更新）
 - [CounterStrikeSharp](https://github.com/roflmuffin/CounterStrikeSharp) **1.0.380**（net10.0 运行时）
 - [Metamod:Source](https://www.sourcemm.net/) **2.0.0-dev+1483**（dev 构建）
+- **PanoramaManager 0.4.5**（MIT）：`PanoramaManager.dll` 必须与 `RollTheDice.dll` 放在同一插件目录
+- **客户端 UI addon（可选，启用可点击三选一）**：工坊 item [`3849987613`](https://steamcommunity.com/sharedfiles/filedetails/?id=3849987613)；dedicated 用 MAM `mm_client_extra_addons "3849987613"`，listen server 订阅或把布局放入 `game\csgo\panorama`
 
 ### 安装步骤
 
 1. 从 [Releases](../../releases) 下载最新版本
-2. 将 `RollTheDice` 文件夹复制到服务器的 `/addons/counterstrikesharp/plugins/` 目录
+2. 将 `RollTheDice` 文件夹复制到服务器的 `/addons/counterstrikesharp/plugins/` 目录；把 `PanoramaManager.dll` 一并放入该目录
 3. 语言文件已在 `lang/` 中（中文内容），无需额外配置
 4. 重启服务器，或在控制台执行 `css_plugins reload RollTheDice`
 
@@ -478,6 +481,10 @@
 | `!rtd auto` | 开启/关闭自动掷骰（每回合自动掷） |
 | `!rtd status` | 查看当前持有的骰子 |
 | `!rtd tab` | 开关 TAB 名字上的骰子前缀 |
+| `!rtd combo` | 查看当前激活的组合技 |
+| `!rtd card` | 查看可点击三选一状态（已验证/未验证/已关闭） |
+| `!rtd card on/off` | 开启/关闭可点击三选一；关闭后每回合随机发放 |
+| `!rtd card test` / `!rtd cardhud` | 显示可点击测试卡片 |
 | `!rtd help` | 显示帮助 |
 
 > `!rollthedice` **不是**玩家抽骰命令，它是管理员命令（见下表）。
