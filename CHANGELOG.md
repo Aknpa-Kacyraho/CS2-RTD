@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.7.4 — 2026-12-08
+
+### Fixed
+
+- `!rtd status` 的“自动弹卡”状态改为读取实际生效的 `CardHudEnabled`；此前读取已废弃的 `CardChoiceAutoOpen`，导致 `!rtd card on` 后仍显示“关”。
+
+### Tests
+
+- Registry 79/79；Config 43/43；构建 0 warning / 0 error。
+
 ## 1.7.3 — 2026-12-07
 
 ### Fixed

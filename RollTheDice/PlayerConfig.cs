@@ -11,8 +11,8 @@ public class PlayerConfig
 	public bool ShowDiceInTab { get; set; } = true;
 
 	/// <summary>
-	/// 卡片模式下是否每回合自动弹卡。默认关闭：玩家用 !rtd card on 主动开启，
-	/// 避免每回合强制打断不想选卡的玩家。
+	/// 旧字段，已不再生效（自动弹卡实际看 CardHudEnabled）。
+	/// 保留只为兼容已有 player_configs JSON，不要在新逻辑里读取。
 	/// </summary>
 	[JsonPropertyName("card_choice_auto_open")]
 	public bool CardChoiceAutoOpen { get; set; } = false;

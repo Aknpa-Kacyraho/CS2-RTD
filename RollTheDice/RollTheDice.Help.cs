@@ -172,7 +172,9 @@ public partial class RollTheDice
 		if (CardChoiceEnabled)
 		{
 			command.ReplyToCommand(((BasePlugin)this).Localizer["command.rtd.status.cardmode"].Value);
-			bool cardAuto = hasConfig && playerConfig.CardChoiceAutoOpen;
+			// 实际生效的是 CardHudEnabled（!rtd card on/off），默认开启。
+			// CardChoiceAutoOpen 是旧字段，保留只为兼容已有 player_configs。
+			bool cardAuto = !hasConfig || playerConfig.CardHudEnabled;
 			command.ReplyToCommand(((BasePlugin)this).Localizer[cardAuto
 				? "command.rtd.status.card.auto.on"
 				: "command.rtd.status.card.auto.off"].Value);
