@@ -172,7 +172,6 @@ public partial class RollTheDice
 		}
 		IncrementDiceRollCount(player);
 		PlayDiceSoundForPlayer(player, className);
-		player.PrintToChat($" {((BasePlugin)this).Localizer["command.prefix"].Value}{((BasePlugin)this).Localizer["card_choice.random_fallback"].Value.Replace("{name}", DiceUi.DiceName(dice, ((BasePlugin)this).Localizer))}");
 	}
 
 	/// <summary>点击卡片 = 客户端确实加载了 UI；之后默认三选一。</summary>
@@ -597,6 +596,10 @@ public partial class RollTheDice
 
 		int pick = index >= 0 && index < state.Candidates.Count ? index : _random.Next(state.Candidates.Count);
 		DiceBlueprint dice = state.Candidates[pick];
+		if (timedOut)
+		{
+			player.PrintToChat($" {((BasePlugin)this).Localizer["command.prefix"].Value}{((BasePlugin)this).Localizer["card_choice.timeout"].Value}");
+		}
 		var (className, _) = RollTheDiceForPlayer(player, dice.ClassName);
 		if (string.IsNullOrEmpty(className))
 		{
@@ -605,10 +608,6 @@ public partial class RollTheDice
 		IncrementDiceRollCount(player);
 		PlayDiceSoundForPlayer(player, className);
 		UpdateCardPity(steamId, GetDiceTier(dice));
-		if (timedOut)
-		{
-			player.PrintToChat($" {((BasePlugin)this).Localizer["command.prefix"].Value}{((BasePlugin)this).Localizer["card_choice.timeout"].Value.Replace("{name}", DiceUi.DiceName(dice, ((BasePlugin)this).Localizer))}");
-		}
 	}
 
 	/// <summary>死亡 / 断线：取消待选并关闭菜单，不补选。</summary>
@@ -710,21 +709,5 @@ public partial class RollTheDice
 			.Replace("{tier}", tier));
 		player.PrintToChat(((BasePlugin)this).Localizer["card_choice.info.desc"].Value
 			.Replace("{desc}", desc));
-	}
-
-	/// <summary>选中/随机获得 dice 后立即显示名字和效果，玩家不需要再输入 !rtd status。</summary>
-	private void ShowDiceEffect(CCSPlayerController player, DiceBlueprint dice)
-	{
-		if (player == null || !player.IsValid || dice == null)
-		{
-			return;
-		}
-		string name = DiceUi.DiceName(dice, ((BasePlugin)this).Localizer);
-		string desc = DiceUi.DiceDescription(dice, ((BasePlugin)this).Localizer);
-		player.PrintToChat($" {((BasePlugin)this).Localizer["command.prefix"].Value}{((BasePlugin)this).Localizer["card_choice.picked"].Value.Replace("{name}", name)}");
-		if (!string.IsNullOrWhiteSpace(desc))
-		{
-			player.PrintToChat($" {desc}");
-		}
 	}
 }

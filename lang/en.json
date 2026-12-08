@@ -80,7 +80,7 @@
   "command.rtd.status.next.card": "{default}  下一步：从屏幕卡片中选择，或 {green}!rtd{default} 重新打开面板",
   "card_choice.title": "🎲 选择本回合的骰子（{seconds} 秒内有效）",
   "card_choice.panorama_hint": "点击卡片选择；!rtd 可重新打开，!rtd card on 可每回合自动弹卡",
-  "card_choice.timeout": "{default}超时未选，随机获得：{green}{name}",
+  "card_choice.timeout": "{default}超时未选，已随机发放。",
   "card_choice.reopen": "{purple}[RollTheDice] {default}已重新打开本回合的卡片选择。",
   "card_choice.reroll": "{purple}[RollTheDice] {default}已重抽本回合的候选骰子。",
   "card_choice.closed": "{purple}[RollTheDice] {default}本回合的卡片选择已结束。",

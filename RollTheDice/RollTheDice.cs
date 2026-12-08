@@ -1970,7 +1970,6 @@ public partial class RollTheDice : BasePlugin, IPluginConfig<PluginConfig>
 					LogDebug($"{DateTime.Now:HH:mm:ss} ✓ {((CBasePlayerController)player).PlayerName} ← {diceBlueprint.ClassName}\n");
 					RefreshCombos(player);
 					AnnounceDiceRarity(player, diceBlueprint);
-					ShowDiceEffect(player, diceBlueprint);
 					return (diceBlueprint.ClassName, diceBlueprint.Description);
 				}
 				catch (Exception value)
@@ -1998,7 +1997,6 @@ public partial class RollTheDice : BasePlugin, IPluginConfig<PluginConfig>
 					LogDebug($"{DateTime.Now:HH:mm:ss} ✓ {((CBasePlayerController)player).PlayerName} ← {diceName}\n");
 					RefreshCombos(player);
 					AnnounceDiceRarity(player, diceBlueprint2);
-					ShowDiceEffect(player, diceBlueprint2);
 					return (diceBlueprint2.ClassName, diceBlueprint2.Description);
 				}
 				catch (Exception value2)
